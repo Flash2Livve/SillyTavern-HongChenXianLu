@@ -96,6 +96,7 @@ export class WenxianYudieUI {
 
     // 配套卡模式视图：'terminal' | 'map'；旧卡只读模式视图：'profile' | 'roster'
     this.companionTab = 'terminal';
+    this.lastStatusPage = 0;
     this.tab = 'profile';
     this.rosterGroup = 'companions';
     this.presenceFilter = 'all';
@@ -717,6 +718,10 @@ export class WenxianYudieUI {
         mode: 'drawer',
         theme: this.theme,
         lite: this.lite,
+        initialTab: targetKey === 'status' ? this.lastStatusPage : null,
+        onTabChanged: (p) => {
+          if (Number.isInteger(p) && p >= 0) this.lastStatusPage = p;
+        },
         isStale: () => myToken !== this.drawerMountToken || !this.openState,
         onStateMutated: (res) => {
           if (res?.latest) this.setReadResult(res.latest);
@@ -779,10 +784,12 @@ export class WenxianYudieUI {
     this.scheduleDeferredReposition();
     this.updateHeaderSubtitle();
     this.renderPendingResendBar(this.bridge.getPendingResend?.() || null);
+    this.renderPendingResendBar(this.bridge.getPendingResend?.() || null);
   }
 
   clearChatTransientState() {
     this.destroyDrawerHost();
+    this.lastStatusPage = 0;
     this.selectedPersonId = null;
     this.savedRosterScrollTop = 0;
     this.searchQuery = '';
@@ -911,6 +918,7 @@ export class WenxianYudieUI {
     }
 
     this.updateHeaderSubtitle();
+    this.renderPendingResendBar(this.bridge.getPendingResend?.() || null);
 
     if (this.openState) {
       if (this.isCompanionWritable()) {
@@ -918,7 +926,7 @@ export class WenxianYudieUI {
           this.destroyDrawerHost();
           this.renderReadOnlyView();
         } else if (this.drawerHostHandle) {
-          this.drawerHostHandle.refresh();
+          this.drawerHostHandle.refresh(res);
         } else {
           const targetKey = this.companionTab === 'map' ? 'map' : 'status';
           if (this.mountingCompanionKey === targetKey) {

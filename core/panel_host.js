@@ -61,6 +61,8 @@ export async function mountPanelHost({
   mode = 'drawer', // 'drawer' | 'inline'
   theme = 'jade',
   lite = false,
+  initialTab = null,
+  onTabChanged = null,
   onSyncPrefs = null,
   onStateMutated = null,
   onJumpToTab = null,
@@ -75,24 +77,79 @@ export async function mountPanelHost({
   // 同步抓取一份最新权威存档快照（用于兼容原 1.2.1 同步 getVariables 调用）
   let cachedRead = await bridge.readLatestState();
   if (staleNow()) return null;
-  const resolveFloor = () => {
-    if (floorIndex !== null && floorIndex !== undefined) return Number(floorIndex);
+
+  const snapshotBinding = (readRes = cachedRead) => {
     const tk = bridge.captureToken();
-    return tk.latestAiIdx >= 0 ? tk.latestAiIdx : 0;
+    const ctx = bridge.getStContext();
+    const fixedInline = mode === 'inline' && floorIndex !== null && floorIndex !== undefined;
+    const fIdx = fixedInline ? Number(floorIndex) : tk.latestAiIdx >= 0 ? tk.latestAiIdx : 0;
+    const msgObj = Array.isArray(ctx?.chat) ? ctx.chat[fIdx] : null;
+    const sId = fixedInline ? Number(msgObj?.swipe_id ?? 0) : Number(tk.swipeId ?? 0);
+    const charKey = String(tk.charKey || '');
+    const chatId = String(tk.chatId || '');
+    return {
+      charKey,
+      chatId,
+      floorIndex: fIdx,
+      swipeId: sId,
+      status: String(readRes?.status || ''),
+      key: `${charKey}::${chatId}::${fIdx}::${sId}`,
+    };
   };
+
+  let boundCtx = snapshotBinding(cachedRead);
+  const resolveFloor = () => boundCtx.floorIndex;
 
   const hostId = `hcx_host_${++hostSeq}`;
   const registry = getHostRegistry();
   const panelListeners = [];
   const varUpdateCallbacks = new Set();
+  const contextRebindCallbacks = new Set();
   let destroyed = false;
   let lastWrittenSummary = '';
 
   // 在同源父窗口注册本面板专属桥接句柄（销毁时立即 delete）
   const hostBridgeObj = {
     panelKey,
+    mode,
     createArtProxy: (artMap) => assets.createArtProxy(artMap),
     getStContext: () => bridge.getStContext(),
+    getContextBinding: () => ({ ...boundCtx }),
+    getFloorSwipe: (idx) => {
+      const ctx = bridge.getStContext();
+      const n = Number(idx);
+      if (!Number.isInteger(n) || n < 0 || !Array.isArray(ctx?.chat)) return null;
+      const m = ctx.chat[n];
+      if (!m || m.is_system) return null;
+      return Number(m.swipe_id ?? 0);
+    },
+    getFloorAnchor: (idx) => {
+      const ctx = bridge.getStContext();
+      const n = Number(idx);
+      if (!Number.isInteger(n) || n < 0 || !Array.isArray(ctx?.chat)) return null;
+      const m = ctx.chat[n];
+      if (!m || m.is_system) return null;
+      const sw = Number(m.swipe_id ?? 0);
+      const stable = m.send_date ?? m.gen_started ?? m.id;
+      if (stable !== undefined && stable !== null && String(stable).trim() !== '') {
+        return `${sw}:t:${String(stable).slice(0, 48)}`;
+      }
+      const txt =
+        Array.isArray(m.swipes) && typeof m.swipes[sw] === 'string'
+          ? m.swipes[sw]
+          : String(m.mes ?? '');
+      let h = 2166136261 >>> 0;
+      const sample = txt.slice(0, 96);
+      for (let i = 0; i < sample.length; i++) {
+        h ^= sample.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return `${sw}:h:${h.toString(36)}:${txt.length}`;
+    },
+    getInitialTab: () => (Number.isInteger(initialTab) && initialTab >= 0 ? initialTab : null),
+    notifyTabChanged: (tabIdx) => {
+      if (typeof onTabChanged === 'function') onTabChanged(tabIdx);
+    },
     getCurrentMessageId: () => resolveFloor(),
     getLastMessageId: () => {
       const tk = bridge.captureToken();
@@ -121,7 +178,14 @@ export async function mountPanelHost({
       return {};
     },
     updateVariablesWith: async (fn, scope, opMeta = null) => {
-      const targetIdx = scope?.message_id ?? resolveFloor();
+      const targetIdx =
+        scope?.message_id !== undefined && scope?.message_id !== null
+          ? Number(scope.message_id)
+          : boundCtx.floorIndex;
+      const targetSwipe =
+        scope?.swipe_id !== undefined && scope?.swipe_id !== null
+          ? Number(scope.swipe_id)
+          : boundCtx.swipeId;
       const opHint = opMeta && typeof opMeta === 'object' ? opMeta : {};
       const actTag = String(opHint.actKey || '').trim();
       const actLabel = String(opHint.actLabel || '').trim();
@@ -137,24 +201,41 @@ export async function mountPanelHost({
         },
         {
           floorIndex: targetIdx,
+          expectedSwipeId: targetSwipe,
+          expectedCharKey: boundCtx.charKey,
+          expectedChatId: boundCtx.chatId,
           allowOpeningFloor0: panelKey === 'opening',
           label: displayLabel,
           opKey: computedOpKey,
           dedupeMs: 400,
         }
       );
-      if (res?.latest) cachedRead = res.latest;
+      if (res?.latest) {
+        cachedRead = res.latest;
+        if (mode === 'drawer') boundCtx = snapshotBinding(cachedRead);
+      }
       lastWrittenSummary = `${displayLabel} 存档变更已完成`;
       if (typeof onStateMutated === 'function') onStateMutated(res);
       return res;
     },
-    triggerSlash: async (cmd) => {
+    triggerSlash: async (cmd, scope = null) => {
       const raw = String(cmd || '');
       let text = raw;
       const m = raw.match(/^\/send\s+([\s\S]*?)(?:\|\/trigger)?$/i);
       if (m) text = m[1];
+      const targetFloor =
+        scope?.message_id !== undefined && scope?.message_id !== null
+          ? Number(scope.message_id)
+          : boundCtx.floorIndex;
+      const targetSwipe =
+        scope?.swipe_id !== undefined && scope?.swipe_id !== null
+          ? Number(scope.swipe_id)
+          : boundCtx.swipeId;
       const sendRes = await bridge.executeSend(text, {
-        floorIndex: mode === 'inline' ? floorIndex : null,
+        floorIndex: targetFloor,
+        expectedSwipeId: targetSwipe,
+        expectedCharKey: boundCtx.charKey,
+        expectedChatId: boundCtx.chatId,
         label: bundle.title || panelKey,
         afterWriteSummary: lastWrittenSummary,
       });
@@ -163,6 +244,15 @@ export async function mountPanelHost({
         throw new Error(sendRes.error || '发送未确认，请使用顶部「仅补发消息」按钮重试，切勿重复操作');
       }
       return sendRes;
+    },
+    onContextRebind: (fn) => {
+      if (typeof fn !== 'function') return { stop() {} };
+      contextRebindCallbacks.add(fn);
+      const stop = () => {
+        contextRebindCallbacks.delete(fn);
+      };
+      panelListeners.push(stop);
+      return { stop };
     },
     eventOn: (name, fn) => {
       if (typeof fn !== 'function') return { stop() {} };
@@ -179,7 +269,11 @@ export async function mountPanelHost({
       if (typeof evOn === 'function') {
         const wrapped = async (...args) => {
           if (destroyed) return;
-          cachedRead = await bridge.readLatestState({ force: true });
+          if (isVarEv) {
+            await refresh();
+            return;
+          }
+          cachedRead = await bridge.readLatestState();
           if (!destroyed) fn(...args);
         };
         try {
@@ -215,6 +309,7 @@ export async function mountPanelHost({
     `window.__HCX_HOST__=H;` +
     `if(!H)return;` +
     `var lastAct='',prevNonConfirmAct='',lastLabel='',lastTab='';` +
+    `window.__HCX_CLEAR_OP__=function(){lastAct='';prevNonConfirmAct='';lastLabel='';};` +
     `function captureOp(ev){` +
       `try{` +
         `var el=ev&&ev.target&&ev.target.closest?ev.target.closest('[data-act],[data-a],button,[role="button"]'):null;` +
@@ -245,7 +340,7 @@ export async function mountPanelHost({
     `window.TavernHelper={` +
       `getVariables:function(){return H.getSyncVariables();},` +
       `updateVariablesWith:function(fn,scope){return H.updateVariablesWith(fn,scope,{actKey:lastAct,actLabel:lastLabel});},` +
-      `triggerSlash:function(cmd){return H.triggerSlash(cmd);},` +
+      `triggerSlash:function(cmd,scope){return H.triggerSlash(cmd,scope);},` +
       `getCurrentMessageId:function(){return H.getCurrentMessageId();},` +
       `getLastMessageId:function(){return H.getLastMessageId();},` +
       `eventOn:function(n,f){return H.eventOn(n,f);}` +
@@ -352,15 +447,57 @@ export async function mountPanelHost({
 
   iframe.addEventListener('load', onIframeLoad);
 
-  async function refresh() {
+  async function refresh(prefetchedRead = null) {
     if (destroyed) return;
-    cachedRead = await bridge.readLatestState({ force: true });
+    if (prefetchedRead && !prefetchedRead.stale && prefetchedRead.status !== 'discarded') {
+      cachedRead = prefetchedRead;
+    } else {
+      const fresh = await bridge.readLatestState();
+      if (destroyed) return;
+      if (fresh && !fresh.stale && fresh.status !== 'discarded') {
+        cachedRead = fresh;
+      }
+    }
     if (destroyed) return;
+    const nextCtx = snapshotBinding(cachedRead);
+    const contextChanged = mode === 'drawer' && nextCtx.key !== boundCtx.key;
+    const prevCtx = boundCtx;
+    if (contextChanged) {
+      boundCtx = nextCtx;
+      lastWrittenSummary = '';
+    }
     try {
       const doc = iframe.contentDocument;
+      const win = iframe.contentWindow;
       if (!doc) return;
-      // 若用户正在弹窗内或正在打字输入，暂不暴力重绘以免丢焦点
-      if (doc.querySelector('dialog[open]') || doc.activeElement?.matches?.('input,textarea')) {
+
+      if (contextChanged) {
+        // 跨楼层或切换回复分支：强制关闭旧确认弹窗、清空过期操作标记，再重绑读写目标并重绘（尽量保留当前功能页）
+        try {
+          if (typeof win?.__HCX_CLEAR_OP__ === 'function') win.__HCX_CLEAR_OP__();
+        } catch {}
+        try {
+          const openDlgs = doc.querySelectorAll('dialog[open]');
+          for (const d of openDlgs) {
+            try {
+              if (typeof d.close === 'function') d.close();
+              else d.removeAttribute('open');
+            } catch {}
+          }
+        } catch {}
+
+        let rebound = false;
+        for (const cb of Array.from(contextRebindCallbacks)) {
+          try {
+            cb({ ...boundCtx }, { ...prevCtx });
+            rebound = true;
+          } catch {}
+        }
+        if (rebound) return;
+      }
+
+      // 同楼层同分支刷新：若用户正在弹窗内或正在打字输入，暂不暴力重绘以免丢焦点
+      if (!contextChanged && (doc.querySelector('dialog[open]') || doc.activeElement?.matches?.('input,textarea'))) {
         return;
       }
       let notified = false;
@@ -393,6 +530,8 @@ export async function mountPanelHost({
       try { stop(); } catch {}
     }
     panelListeners.length = 0;
+    contextRebindCallbacks.clear();
+    varUpdateCallbacks.clear();
     delete registry[hostId];
     iframe.srcdoc = '<!doctype html><html><body></body></html>';
     iframe.remove();
@@ -402,6 +541,7 @@ export async function mountPanelHost({
     hostId,
     panelKey,
     iframe,
+    getBoundContext: () => ({ ...boundCtx }),
     applyTheme: applyThemeInside,
     refresh,
     syncInlineHeight,

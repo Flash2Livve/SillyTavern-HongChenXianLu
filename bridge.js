@@ -1172,7 +1172,16 @@ export function createHostBridge(customHost = null) {
    */
   async function executeSerializedWrite(
     mutator,
-    { floorIndex = null, allowOpeningFloor0 = false, label = '更新存档', opKey = '', dedupeMs = 400 } = {}
+    {
+      floorIndex = null,
+      expectedSwipeId = null,
+      expectedCharKey = null,
+      expectedChatId = null,
+      allowOpeningFloor0 = false,
+      label = '更新存档',
+      opKey = '',
+      dedupeMs = 400,
+    } = {}
   ) {
     const cardInfo = identifyTargetCard(getStContext(), readManualBindings());
     if (!cardInfo.matched || !cardInfo.writable) {
@@ -1183,6 +1192,18 @@ export function createHostBridge(customHost = null) {
     }
 
     const tokenStart = captureToken();
+    if (expectedCharKey && expectedCharKey !== tokenStart.charKey) {
+      throw new Error('角色已切换，已拦截过期写入。');
+    }
+    if (expectedChatId && expectedChatId !== tokenStart.chatId) {
+      throw new Error('聊天会话已切换，已拦截过期写入。');
+    }
+    if (floorIndex !== null && floorIndex !== undefined && Number(floorIndex) !== tokenStart.latestAiIdx) {
+      throw new Error(`历史楼层 #${floorIndex} 仅作当时记录查看，不能改写当前楼层 #${tokenStart.latestAiIdx} 的进度。`);
+    }
+    if (expectedSwipeId !== null && expectedSwipeId !== undefined && Number(expectedSwipeId) !== Number(tokenStart.swipeId)) {
+      throw new Error(`回复分支已切换（绑定分支 #${expectedSwipeId} ≠ 当前分支 #${tokenStart.swipeId}），已拦截过期写入。`);
+    }
     const queueKey = `${tokenStart.charKey}::${tokenStart.chatId}::${tokenStart.latestAiIdx}:${tokenStart.swipeId}`;
     const derivedKey = opKey
       ? `op:${hashOpString(opKey)}`
@@ -1228,6 +1249,9 @@ export function createHostBridge(customHost = null) {
         }
         if (floorIndex !== null && floorIndex !== undefined && Number(floorIndex) !== targetFloor) {
           throw new Error(`历史楼层 #${floorIndex} 仅作当时记录查看，不能改写当前楼层 #${targetFloor} 的进度。`);
+        }
+        if (expectedSwipeId !== null && expectedSwipeId !== undefined && Number(expectedSwipeId) !== Number(tokenNow.swipeId)) {
+          throw new Error(`回复分支已切换（绑定分支 #${expectedSwipeId} ≠ 当前分支 #${tokenNow.swipeId}），本次写入已中止。`);
         }
 
         const latest = await readLatestState({ force: true });
@@ -1308,7 +1332,17 @@ export function createHostBridge(customHost = null) {
   /**
    * 发送剧情消息（带并发防重发 + 等待本轮更新统一锁 + 写入成功后发送失败的「仅补发」兜底）
    */
-  async function executeSend(rawText, { label = '发送行动', afterWriteSummary = '', floorIndex = null } = {}) {
+  async function executeSend(
+    rawText,
+    {
+      label = '发送行动',
+      afterWriteSummary = '',
+      floorIndex = null,
+      expectedSwipeId = null,
+      expectedCharKey = null,
+      expectedChatId = null,
+    } = {}
+  ) {
     const cardInfo = identifyTargetCard(getStContext(), readManualBindings());
     if (!cardInfo.matched || !cardInfo.writable) {
       throw new Error('当前角色卡处于只读保护模式，扩展不发送消息。');
@@ -1318,8 +1352,17 @@ export function createHostBridge(customHost = null) {
     }
 
     const tokenNow = captureToken();
+    if (expectedCharKey && expectedCharKey !== tokenNow.charKey) {
+      throw new Error('角色已切换，已取消过期发送。');
+    }
+    if (expectedChatId && expectedChatId !== tokenNow.chatId) {
+      throw new Error('聊天会话已切换，已取消过期发送。');
+    }
     if (floorIndex !== null && floorIndex !== undefined && Number(floorIndex) !== tokenNow.latestAiIdx) {
       throw new Error(`历史楼层 #${floorIndex} 不可触发改写当前进度的行动发送。`);
+    }
+    if (expectedSwipeId !== null && expectedSwipeId !== undefined && Number(expectedSwipeId) !== Number(tokenNow.swipeId)) {
+      throw new Error(`回复分支已切换（绑定分支 #${expectedSwipeId} ≠ 当前分支 #${tokenNow.swipeId}），已取消过期发送。`);
     }
 
     // 等待本轮变量更新（新分支未写档 / 生成中 / 残缺 / 读档异常）时，统一锁定所有推进剧情的发送行动
@@ -1429,6 +1472,43 @@ export function createHostBridge(customHost = null) {
     return () => resendListeners.delete(fn);
   }
 
+  /**
+   * 删楼/截断楼层后的抽卡草稿即时清理：
+   * 清除当前角色+聊天中所有楼层号 >= 当前聊天长度（已被删除）的 wx4.gachaDraft.* 孤儿草稿，
+   * 防止删楼回档重推到相同楼层号时旧草稿复活。
+   */
+  function purgeDeletedFloorGachaDrafts() {
+    let removed = 0;
+    try {
+      const h = getHost();
+      const ls = h?.localStorage;
+      if (!ls || typeof ls.length !== 'number') return 0;
+      const ctx = getStContext();
+      const tk = captureToken(ctx);
+      if (!tk.charKey || !tk.chatId) return 0;
+      const chatLen = Array.isArray(ctx?.chat) ? ctx.chat.length : 0;
+      const prefix = `wx4.gachaDraft.${tk.charKey}::${tk.chatId}::`;
+      const toRemove = [];
+      for (let i = 0; i < ls.length; i++) {
+        const k = ls.key(i);
+        if (!k || !k.startsWith(prefix)) continue;
+        const rest = k.slice(prefix.length);
+        const parts = rest.split('::');
+        const fl = Number(parts[0]);
+        if (!Number.isInteger(fl) || fl < 0 || fl >= chatLen) {
+          toRemove.push(k);
+        }
+      }
+      for (const k of toRemove) {
+        try {
+          ls.removeItem(k);
+          removed += 1;
+        } catch {}
+      }
+    } catch {}
+    return removed;
+  }
+
   return {
     getStContext,
     getTavernHelper,
@@ -1449,6 +1529,7 @@ export function createHostBridge(customHost = null) {
     getPendingResend: () => pendingResend,
     clearPendingResend,
     onPendingResendChange,
+    purgeDeletedFloorGachaDrafts,
     resolvePortrait,
     getMobileArtUrl,
     isAssetDegraded,

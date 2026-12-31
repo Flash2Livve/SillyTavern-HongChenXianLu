@@ -182,6 +182,14 @@ export class WenxianYudieController {
     const onMessageChanged = (evName) => () => {
       if (!this.isTargetActive || this.disposed) return;
       this.bridge.setGenerating(false);
+      if (
+        evName === 'message_deleted' ||
+        evName === (et.MESSAGE_DELETED || 'message_deleted') ||
+        evName === 'message_swipe_deleted' ||
+        evName === (et.MESSAGE_SWIPE_DELETED || 'message_swipe_deleted')
+      ) {
+        this.bridge.purgeDeletedFloorGachaDrafts?.();
+      }
       this.refreshState(evName);
       this.floorMounter?.scanNow();
       if (evName === 'message_received') this.scheduleLimitedRetry(evName);
@@ -538,7 +546,7 @@ export function bootWenxianYudie(options = {}) {
   if (hostWin) {
     hostWin[RUNTIME_KEY] = {
       id: EXTENSION_ID,
-      version: '2.0.6',
+      version: '2.0.8',
       controller,
       dispose: () => disposeWenxianYudie(),
     };

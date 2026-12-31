@@ -117,7 +117,13 @@ export function getSectFallback(sectNameOrIdx) {
   return makeSvgPlaceholder(label, bg, fg);
 }
 
-export function createAssetManager({ baseUrl = null, disableAssets = false } = {}) {
+export const LAZY_PLACEHOLDER_SVG =
+  'data:image/svg+xml;charset=utf-8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 192"><rect width="144" height="192" fill="#0d2027"/><rect x="6" y="6" width="132" height="180" rx="6" fill="none" stroke="#e6be6c" stroke-opacity=".28" stroke-width="1"/></svg>'
+  );
+
+export function createAssetManager({ baseUrl = null, disableAssets = false, textOnlyNoImages = false } = {}) {
   const webpBase =
     baseUrl ||
     (() => {
@@ -136,25 +142,52 @@ export function createAssetManager({ baseUrl = null, disableAssets = false } = {
     }
   })();
 
+  const portraitsThumbBase = (() => {
+    try {
+      return new URL('../assets/portraits_thumb/', import.meta.url).href;
+    } catch {
+      return './assets/portraits_thumb/';
+    }
+  })();
+
   const requestedUrls = new Set();
+  const webpRequestedUrls = new Set();
+  const portraitRequestedUrls = new Set();
+  const thumbRequestedUrls = new Set();
   const tempObjectUrls = new Set();
   let forceMissing = Boolean(disableAssets);
+  let textOnly = Boolean(textOnlyNoImages);
 
   function resolveFileUrl(fileName, artKey = '') {
+    if (textOnly) {
+      if (/^p([0-5])$/.test(artKey)) return getSectFallback(Number(artKey[1]));
+      return makeSvgPlaceholder(artKey || '纯文');
+    }
     if (forceMissing || !fileName) {
       if (/^p([0-5])$/.test(artKey)) return getSectFallback(Number(artKey[1]));
       return makeSvgPlaceholder(artKey || '山海');
     }
     const url = `${webpBase}${fileName}`;
     requestedUrls.add(url);
+    webpRequestedUrls.add(url);
     return url;
   }
 
   function resolveStarPortrait(personId) {
     const id = String(personId || '').trim();
-    if (forceMissing || !id || !STAR_PORTRAIT_SET.has(id)) return null;
+    if (textOnly || forceMissing || !id || !STAR_PORTRAIT_SET.has(id)) return null;
     const url = `${portraitsBase}${id}.webp`;
     requestedUrls.add(url);
+    portraitRequestedUrls.add(url);
+    return url;
+  }
+
+  function resolveStarThumb(personId) {
+    const id = String(personId || '').trim();
+    if (textOnly || forceMissing || !id || !STAR_PORTRAIT_SET.has(id)) return null;
+    const url = `${portraitsThumbBase}${id}.webp`;
+    requestedUrls.add(url);
+    thumbRequestedUrls.add(url);
     return url;
   }
 
@@ -171,12 +204,21 @@ export function createAssetManager({ baseUrl = null, disableAssets = false } = {
       });
     }
     for (const starId of STAR_PORTRAIT_IDS) {
-      if (starId in proxy) continue;
-      Object.defineProperty(proxy, starId, {
-        enumerable: true,
-        configurable: true,
-        get: () => resolveStarPortrait(starId),
-      });
+      if (!(starId in proxy)) {
+        Object.defineProperty(proxy, starId, {
+          enumerable: true,
+          configurable: true,
+          get: () => resolveStarPortrait(starId),
+        });
+      }
+      const thumbKey = `thumb_${starId}`;
+      if (!(thumbKey in proxy)) {
+        Object.defineProperty(proxy, thumbKey, {
+          enumerable: true,
+          configurable: true,
+          get: () => resolveStarThumb(starId),
+        });
+      }
     }
     return proxy;
   }
@@ -201,25 +243,51 @@ export function createAssetManager({ baseUrl = null, disableAssets = false } = {
     forceMissing = Boolean(flag);
   }
 
+  function setTextOnlyMode(flag) {
+    textOnly = Boolean(flag);
+  }
+
+  function isTextOnlyMode() {
+    return textOnly;
+  }
+
+  function resetStats() {
+    requestedUrls.clear();
+    webpRequestedUrls.clear();
+    portraitRequestedUrls.clear();
+    thumbRequestedUrls.clear();
+  }
+
   function getStats() {
     return {
       requestedCount: requestedUrls.size,
+      webpRequestedCount: webpRequestedUrls.size,
+      portraitRequestedCount: portraitRequestedUrls.size,
+      thumbRequestedCount: thumbRequestedUrls.size,
       requestedUrls: Array.from(requestedUrls),
+      portraitRequestedUrls: Array.from(portraitRequestedUrls),
+      thumbRequestedUrls: Array.from(thumbRequestedUrls),
       activeBlobUrls: tempObjectUrls.size,
+      textOnly,
     };
   }
 
   return {
     webpBase,
     portraitsBase,
+    portraitsThumbBase,
     resolveFileUrl,
     resolveStarPortrait,
+    resolveStarThumb,
     createArtProxy,
     getSectFallback,
     makeSvgPlaceholder,
     registerObjectUrl,
     releaseAll,
     setForceMissing,
+    setTextOnlyMode,
+    isTextOnlyMode,
+    resetStats,
     getStats,
   };
 }

@@ -34,6 +34,12 @@ body {
   overflow-x: hidden !important;
 }
 
+/* 内联模式下脱离 100vh/100dvh 高度绑定，彻底杜绝 iOS WKWebView iframe 高度正反馈回环 */
+html[data-hcx-mode="inline"] #app {
+  height: auto !important;
+  min-height: 520px !important;
+}
+
 /* ========== 一体化无套壳融合（仅在玉牒抽屉内生效，使用 data-hcx-mode 避免被原面板 skin() 重写 className 覆盖） ========== */
 html[data-hcx-mode="drawer"] body {
   padding: 0 !important;
@@ -687,20 +693,40 @@ dialog[open] {
   color: var(--ink) !important;
 }
 
-/* 省电与减少动态：关闭粒子画布、大面积模糊与动画 */
+/* 省电与减少动态：关闭粒子画布、云雾、星尘、大面积模糊、滤镜与无限动画（iOS 默认生效） */
 html.lite #dust,
-html.lite canvas.dust {
+html.lite canvas.dust,
+html.lite #mist,
+html.lite #sparks {
   display: none !important;
 }
 
 html.lite *,
 html.lite *::before,
 html.lite *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
+  animation: none !important;
   transition-duration: 0.01ms !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  transform-style: flat !important;
+}
+
+html.lite .hs-book[data-tier="4"],
+html.lite .holo[data-tier="4"] {
+  animation: none !important;
+}
+
+/* 纯文字无图片诊断模式：关闭全部背景画卷与高开销图层，仅保留纯文字与结构卡片 */
+html[data-hcx-text-only="1"] #hsHead,
+html[data-hcx-text-only="1"] .banner,
+html[data-hcx-text-only="1"] .hero {
+  background-image: none !important;
+}
+
+html[data-hcx-text-only="1"] img {
+  opacity: 0.22 !important;
+  object-fit: contain !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

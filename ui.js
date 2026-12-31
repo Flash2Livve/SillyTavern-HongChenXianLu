@@ -9,6 +9,7 @@
  */
 
 import { mountPanelHost } from './core/panel_host.js';
+import { detectRuntimeEnv } from './core/runtime_guard.js';
 
 function esc(val) {
   return String(val ?? '')
@@ -51,7 +52,15 @@ export class WenxianYudieUI {
   constructor({
     bridge,
     assets = null,
+    diagnostics = null,
     mountRoot = document.body,
+    getModuleSwitches = null,
+    getSafeBootFlags = null,
+    getTextOnlyMode = null,
+    getDiagnosticsSnapshot = null,
+    onToggleModule = null,
+    onToggleSafeBoot = null,
+    onToggleTextOnly = null,
     onRequestRefresh,
     onUnbindManual,
     onThemeOrLiteChange,
@@ -60,7 +69,15 @@ export class WenxianYudieUI {
   }) {
     this.bridge = bridge;
     this.assets = assets;
+    this.diagnostics = diagnostics;
     this.mountRoot = mountRoot;
+    this.getModuleSwitches = getModuleSwitches;
+    this.getSafeBootFlags = getSafeBootFlags;
+    this.getTextOnlyMode = getTextOnlyMode;
+    this.getDiagnosticsSnapshot = getDiagnosticsSnapshot;
+    this.onToggleModule = onToggleModule;
+    this.onToggleSafeBoot = onToggleSafeBoot;
+    this.onToggleTextOnly = onToggleTextOnly;
     this.onRequestRefresh = onRequestRefresh;
     this.onUnbindManual = onUnbindManual;
     this.onThemeOrLiteChange = onThemeOrLiteChange;
@@ -68,13 +85,12 @@ export class WenxianYudieUI {
     this.onStateMutated = onStateMutated;
 
     const prefs = this.bridge.readPrefs();
-    const prefersLite =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const env = detectRuntimeEnv();
 
     this.theme = prefs.theme === 'paper' ? 'paper' : 'jade';
-    this.lite = prefs.lite === undefined ? prefersLite : Boolean(prefs.lite);
+    this.lite = prefs.lite === undefined ? env.defaultLite : Boolean(prefs.lite);
+    this.textOnlyMode = Boolean(getTextOnlyMode ? getTextOnlyMode() : prefs.textOnlyNoImages);
+    this.diagOpen = false;
     this.quickHideScenes = Boolean(prefs.quickHideScenes);
     this.wideDesktop = Boolean(prefs.wideDesktop);
     this.pendantSide = prefs.side === 'left' ? 'left' : 'right';
@@ -138,6 +154,9 @@ export class WenxianYudieUI {
     this.headEl = null;
     this.suppressClickUntil = 0;
     this.repositionTimer = null;
+    this.viewportTimer = null;
+    this.lastVvHeight = '';
+    this.lastVvTop = '';
     this.cleanups = [];
   }
 
@@ -154,6 +173,7 @@ export class WenxianYudieUI {
     root.id = 'hcx-jade-root';
     root.setAttribute('data-theme', this.theme);
     root.setAttribute('data-lite', this.lite ? '1' : '0');
+    if (this.textOnlyMode) root.setAttribute('data-text-only', '1');
 
     root.innerHTML =
       `<button type="button" class="hcx-pendant is-hidden" aria-label="打开问仙玉牒" title="点击打开问仙玉牒，拖动可吸附左右边缘">` +
@@ -180,6 +200,7 @@ export class WenxianYudieUI {
               `<button type="button" class="hcx-btn" data-hcx-act="refresh" aria-label="手动刷新存档" title="重新读取当前楼层存档">刷新</button>` +
               `<button type="button" class="hcx-btn" data-hcx-act="theme" aria-label="切换青玉与宣纸配色" title="切换青玉/宣纸配色"></button>` +
               `<button type="button" class="hcx-btn" data-hcx-act="lite" aria-label="切换省电模式" title="切换省电/全效"></button>` +
+              `<button type="button" class="hcx-btn" data-hcx-act="toggle-diag" aria-label="打开诊断与模块开关" title="查看启动诊断、模块独立开关与纯文字无图排查模式">诊断</button>` +
               `<button type="button" class="hcx-btn hcx-btn-close" data-hcx-act="close" aria-label="关闭问仙玉牒" title="关闭">×</button>` +
             `</div>` +
           `</div>` +
@@ -190,7 +211,7 @@ export class WenxianYudieUI {
         `<div class="hcx-scroll" tabindex="0"></div>` +
         `<footer class="hcx-foot">` +
           `<span class="hcx-foot-status">只读查看 · 改档请用原卡状态栏</span>` +
-          `<span>v2.0</span>` +
+          `<span>v2.0.10-ios</span>` +
         `</footer>` +
       `</aside>`;
 
@@ -207,6 +228,7 @@ export class WenxianYudieUI {
     this.subEl = root.querySelector('.hcx-sub');
     this.themeBtnEl = root.querySelector('[data-hcx-act="theme"]');
     this.liteBtnEl = root.querySelector('[data-hcx-act="lite"]');
+    this.diagBtnEl = root.querySelector('[data-hcx-act="toggle-diag"]');
     this.mapToggleBtnEl = root.querySelector('[data-hcx-act="toggle-map"]');
     this.quickBtnEl = root.querySelector('[data-hcx-act="quickhide"]');
     this.wideBtnEl = root.querySelector('[data-hcx-act="wide"]');
@@ -431,18 +453,26 @@ export class WenxianYudieUI {
       if (e.key === 'Escape' && this.openState) this.close();
     });
 
-    const onViewportChange = () => {
-      this.syncViewportMetrics();
-      if (this.active) {
-        this.positionPendant();
-        if (this.openState) this.positionPanel();
-      }
+    const onViewportResize = () => {
+      if (this.viewportTimer) return;
+      this.viewportTimer = setTimeout(() => {
+        this.viewportTimer = null;
+        this.syncViewportMetrics();
+        if (this.active) {
+          this.positionPendant();
+          if (this.openState) this.positionPanel();
+        }
+      }, 120);
     };
-    this.addCleanup(window, 'resize', onViewportChange);
-    this.addCleanup(window, 'orientationchange', onViewportChange);
+    const onViewportScroll = () => {
+      // iOS 聊天滚动时仅同步 --hcx-vv-top，避免每次滑动触发全页 DOM 障碍物查询与同步回流
+      this.syncViewportMetrics();
+    };
+    this.addCleanup(window, 'resize', onViewportResize);
+    this.addCleanup(window, 'orientationchange', onViewportResize);
     if (window.visualViewport) {
-      this.addCleanup(window.visualViewport, 'resize', onViewportChange);
-      this.addCleanup(window.visualViewport, 'scroll', onViewportChange);
+      this.addCleanup(window.visualViewport, 'resize', onViewportResize);
+      this.addCleanup(window.visualViewport, 'scroll', onViewportScroll);
     }
   }
 
@@ -457,12 +487,15 @@ export class WenxianYudieUI {
   syncViewportMetrics() {
     if (!this.rootEl) return;
     const vv = window.visualViewport;
-    if (vv) {
-      this.rootEl.style.setProperty('--hcx-vvh', `${Math.round(vv.height)}px`);
-      this.rootEl.style.setProperty('--hcx-vv-top', `${Math.round(vv.offsetTop)}px`);
-    } else {
-      this.rootEl.style.setProperty('--hcx-vvh', '100dvh');
-      this.rootEl.style.setProperty('--hcx-vv-top', '0px');
+    const nextH = vv ? `${Math.round(vv.height)}px` : '100dvh';
+    const nextTop = vv ? `${Math.round(vv.offsetTop)}px` : '0px';
+    if (nextH !== this.lastVvHeight) {
+      this.lastVvHeight = nextH;
+      this.rootEl.style.setProperty('--hcx-vvh', nextH);
+    }
+    if (nextTop !== this.lastVvTop) {
+      this.lastVvTop = nextTop;
+      this.rootEl.style.setProperty('--hcx-vv-top', nextTop);
     }
   }
 
@@ -676,7 +709,29 @@ export class WenxianYudieUI {
 
   async mountCompanionPanel(panelKey, { forceRemount = false } = {}) {
     if (!this.scrollEl || !this.openState) return;
+    if (this.diagOpen) {
+      this.destroyDrawerHost();
+      this.renderDiagnosticsView();
+      return;
+    }
     const targetKey = panelKey === 'map' ? 'map' : 'status';
+    const switches = this.getModuleSwitches?.() || { opening: true, status: true, map: true, scene: true };
+    if ((targetKey === 'status' && switches.status === false) || (targetKey === 'map' && switches.map === false)) {
+      this.destroyDrawerHost();
+      this.scrollEl.classList.remove('is-host-mode');
+      const label = targetKey === 'map' ? '九州 2.5D 舆图' : '天机状态栏（六页）';
+      this.scrollEl.innerHTML =
+        `<div class="hcx-banner is-warn" role="status" data-hcx-module-disabled="${targetKey}">` +
+          `<strong>模块「${label}」当前已关闭</strong>` +
+          `<div>聊天正文与存档均不受影响。你可以点下方按钮重新开启此模块，或打开诊断开关面板。</div>` +
+          `<div class="hcx-banner-row">` +
+            `<button type="button" class="hcx-btn hcx-btn-gold" data-hcx-act="enable-mod-${targetKey}">重新开启${label}</button>` +
+            `<button type="button" class="hcx-btn" data-hcx-act="toggle-diag">打开诊断与开关</button>` +
+          `</div>` +
+        `</div>` +
+        (this.state.view ? this.renderProfileHtml(this.state.view) : '');
+      return;
+    }
 
     // 同一个面板正在异步加载中时，绝不重复发起第二次加载，避免慢请求回来把新界面清成空白
     if (!forceRemount && this.mountingCompanionKey === targetKey) {
@@ -714,22 +769,34 @@ export class WenxianYudieUI {
         panelKey: targetKey,
         bridge: this.bridge,
         assets: this.assets,
+        diagnostics: this.diagnostics,
         payloadText: mapPayload,
         mode: 'drawer',
         theme: this.theme,
         lite: this.lite,
+        textOnly: this.textOnlyMode,
         initialTab: targetKey === 'status' ? this.lastStatusPage : null,
         onTabChanged: (p) => {
           if (Number.isInteger(p) && p >= 0) this.lastStatusPage = p;
         },
-        isStale: () => myToken !== this.drawerMountToken || !this.openState,
+        isStale: () => myToken !== this.drawerMountToken || !this.openState || this.diagOpen,
         onStateMutated: (res) => {
           if (res?.latest) this.setReadResult(res.latest);
           if (typeof this.onStateMutated === 'function') this.onStateMutated(res);
         },
+        onFatalError: (err) => {
+          if (myToken !== this.drawerMountToken || !this.openState) return;
+          this.destroyDrawerHost();
+          this.scrollEl.classList.remove('is-host-mode');
+          this.scrollEl.innerHTML = this.renderEmptyState(
+            'err',
+            '面板加载异常（已隔离保护）',
+            `${String(err?.message || err)}。聊天与存档未受影响，可尝试切入「诊断」开启纯文字无图片模式排查。`
+          );
+        },
       });
       if (!handle) return;
-      if (myToken !== this.drawerMountToken || !this.openState) {
+      if (myToken !== this.drawerMountToken || !this.openState || this.diagOpen) {
         handle.destroy();
         return;
       }
@@ -742,13 +809,14 @@ export class WenxianYudieUI {
     } catch (err) {
       if (myToken !== this.drawerMountToken) return;
       this.mountingCompanionKey = null;
+      this.diagnostics?.recordFailure?.(targetKey, 'drawer', String(err?.message || err));
       this.scrollEl.classList.remove('is-host-mode');
       this.scrollEl.innerHTML = this.renderEmptyState('err', '面板加载失败', String(err?.message || err));
     }
   }
 
   maybeApplyHeadArt() {
-    if (!this.rootEl || this.lite || this.headArtApplied) return;
+    if (!this.rootEl || this.lite || this.textOnlyMode || this.headArtApplied) return;
     let url = null;
     if (this.isCompanionWritable() && this.assets) {
       url = this.assets.resolveFileUrl('a08_shanshui.webp', 'shanshui');
@@ -758,6 +826,41 @@ export class WenxianYudieUI {
     if (url) {
       this.rootEl.style.setProperty('--hcx-head-art', `url("${url}")`);
       this.headArtApplied = true;
+    }
+  }
+
+  setTextOnlyMode(enabled) {
+    this.textOnlyMode = Boolean(enabled);
+    if (this.rootEl) {
+      if (this.textOnlyMode) {
+        this.rootEl.setAttribute('data-text-only', '1');
+        this.rootEl.style.setProperty('--hcx-head-art', 'none');
+        this.headArtApplied = false;
+      } else {
+        this.rootEl.removeAttribute('data-text-only');
+        if (this.openState && !this.lite) this.maybeApplyHeadArt();
+      }
+    }
+    if (this.drawerHostHandle) {
+      this.drawerHostHandle.applyTheme(this.theme, this.lite, this.textOnlyMode);
+      if (this.openState && this.isCompanionWritable() && !this.diagOpen) {
+        this.mountCompanionPanel(this.companionTab, { forceRemount: true });
+      }
+    } else if (this.openState && this.diagOpen) {
+      this.renderDiagnosticsView();
+    } else if (this.openState && !this.isCompanionWritable()) {
+      this.renderReadOnlyView();
+    }
+  }
+
+  syncModuleSwitches() {
+    if (!this.openState) return;
+    if (this.diagOpen) {
+      this.renderDiagnosticsView();
+      return;
+    }
+    if (this.isCompanionWritable()) {
+      this.mountCompanionPanel(this.companionTab, { forceRemount: true });
     }
   }
 
@@ -783,7 +886,6 @@ export class WenxianYudieUI {
     this.positionPendant();
     this.scheduleDeferredReposition();
     this.updateHeaderSubtitle();
-    this.renderPendingResendBar(this.bridge.getPendingResend?.() || null);
     this.renderPendingResendBar(this.bridge.getPendingResend?.() || null);
   }
 
@@ -834,8 +936,10 @@ export class WenxianYudieUI {
   close() {
     if (!this.mounted) return;
     this.openState = false;
+    this.diagOpen = false;
     this.rootEl.classList.remove('is-open');
     this.panelEl.setAttribute('aria-hidden', 'true');
+    this.updateToolbarLabels();
     // 关闭抽屉时立即销毁 iframe 面板，彻底停止所有粒子动画与定时器
     this.destroyDrawerHost();
   }
@@ -848,12 +952,16 @@ export class WenxianYudieUI {
     if (this.mapToggleBtnEl) {
       const isMap = this.companionTab === 'map';
       this.mapToggleBtnEl.textContent = isMap ? '返卷' : '舆图';
-      this.mapToggleBtnEl.classList.toggle('is-active', isMap);
+      this.mapToggleBtnEl.classList.toggle('is-active', isMap && !this.diagOpen);
     }
     if (this.themeBtnEl) this.themeBtnEl.textContent = this.theme === 'paper' ? '宣纸' : '青玉';
     if (this.liteBtnEl) {
       this.liteBtnEl.textContent = this.lite ? '省电' : '全效';
       this.liteBtnEl.classList.toggle('is-active', this.lite);
+    }
+    if (this.diagBtnEl) {
+      this.diagBtnEl.textContent = this.diagOpen ? '返回' : '诊断';
+      this.diagBtnEl.classList.toggle('is-active', this.diagOpen);
     }
     if (this.quickBtnEl) {
       this.quickBtnEl.textContent = this.quickHideScenes ? '已快关' : '快关';
@@ -921,7 +1029,9 @@ export class WenxianYudieUI {
     this.renderPendingResendBar(this.bridge.getPendingResend?.() || null);
 
     if (this.openState) {
-      if (this.isCompanionWritable()) {
+      if (this.diagOpen) {
+        this.renderDiagnosticsView();
+      } else if (this.isCompanionWritable()) {
         if (['missing_helper', 'read_error', 'incomplete'].includes(this.state.status)) {
           this.destroyDrawerHost();
           this.renderReadOnlyView();
@@ -942,6 +1052,8 @@ export class WenxianYudieUI {
   }
 
   switchCompanionTab(nextTab) {
+    this.diagOpen = false;
+    this.updateToolbarLabels();
     const targetKey = nextTab === 'map' ? 'map' : 'status';
     if (this.companionTab === nextTab && (this.drawerHostHandle || this.mountingCompanionKey === targetKey)) return;
     this.companionTab = nextTab;
@@ -959,6 +1071,54 @@ export class WenxianYudieUI {
   async handleAction(act, btnEl) {
     if (act === 'close') {
       this.close();
+      return;
+    }
+    if (act === 'toggle-diag') {
+      this.diagOpen = !this.diagOpen;
+      this.updateToolbarLabels();
+      if (this.diagOpen) {
+        this.destroyDrawerHost();
+        this.renderDiagnosticsView();
+      } else if (this.isCompanionWritable()) {
+        this.mountCompanionPanel(this.companionTab, { forceRemount: true });
+      } else {
+        this.renderReadOnlyView();
+      }
+      return;
+    }
+    if (act && act.startsWith('toggle-mod-')) {
+      const modKey = act.slice('toggle-mod-'.length);
+      const sw = this.getModuleSwitches?.() || {};
+      this.onToggleModule?.(modKey, sw[modKey] === false);
+      if (this.diagOpen) this.renderDiagnosticsView();
+      return;
+    }
+    if (act && act.startsWith('enable-mod-')) {
+      const modKey = act.slice('enable-mod-'.length);
+      this.onToggleModule?.(modKey, true);
+      return;
+    }
+    if (act === 'toggle-safeboot') {
+      const flags = this.getSafeBootFlags?.() || {};
+      const next = !(flags.openingManual && flags.sceneManual);
+      this.onToggleSafeBoot?.(next);
+      if (this.diagOpen) this.renderDiagnosticsView();
+      return;
+    }
+    if (act === 'toggle-textonly') {
+      this.onToggleTextOnly?.(!this.textOnlyMode);
+      if (this.diagOpen) this.renderDiagnosticsView();
+      return;
+    }
+    if (act === 'copy-diag') {
+      const snap = this.getDiagnosticsSnapshot?.() || {};
+      const txt = JSON.stringify(snap, null, 2);
+      try {
+        await navigator.clipboard?.writeText?.(txt);
+        window.toastr?.success?.('已复制问仙玉牒启动诊断报告');
+      } catch {
+        window.toastr?.info?.('请从下方诊断记录中查看详情');
+      }
       return;
     }
     if (act === 'toggle-map') {
@@ -992,7 +1152,7 @@ export class WenxianYudieUI {
       this.rootEl.setAttribute('data-theme', this.theme);
       this.bridge.writePrefs({ theme: this.theme });
       this.updateToolbarLabels();
-      this.drawerHostHandle?.applyTheme(this.theme, this.lite);
+      this.drawerHostHandle?.applyTheme(this.theme, this.lite, this.textOnlyMode);
       this.onThemeOrLiteChange?.(this.theme, this.lite);
       return;
     }
@@ -1002,7 +1162,7 @@ export class WenxianYudieUI {
       this.bridge.writePrefs({ lite: this.lite });
       this.updateToolbarLabels();
       if (!this.lite) this.maybeApplyHeadArt();
-      this.drawerHostHandle?.applyTheme(this.theme, this.lite);
+      this.drawerHostHandle?.applyTheme(this.theme, this.lite, this.textOnlyMode);
       this.onThemeOrLiteChange?.(this.theme, this.lite);
       return;
     }
@@ -1372,14 +1532,20 @@ export class WenxianYudieUI {
     listEl.innerHTML = filtered
       .map((item) => {
         const basePort = this.bridge.resolvePortrait(item.id, item.faction);
-        const starUrl = this.assets?.resolveStarPortrait?.(item.id);
-        const port = starUrl ? { ...basePort, src: starUrl, fallback: basePort.src } : basePort;
+        const thumbUrl = this.textOnlyMode
+          ? null
+          : this.assets?.resolveStarThumb?.(item.id) || this.assets?.resolveStarPortrait?.(item.id);
+        const port = this.textOnlyMode
+          ? { src: basePort.placeholder, fallback: basePort.placeholder, placeholder: basePort.placeholder }
+          : thumbUrl
+            ? { ...basePort, src: thumbUrl, fallback: basePort.src }
+            : basePort;
         const presenceCls = item.isPresent ? 'is-jade' : '';
         const bondPreview = item.bond ? item.bond : '暂无前尘羁绊';
         const favorPct = item.favor === null ? 0 : clamp(item.favor, 0, 100);
         return (
           `<button type="button" class="hcx-person-card" data-hcx-act="open-person" data-person-id="${esc(item.id)}">` +
-            `<div class="hcx-portrait-frame"><img class="hcx-portrait-thumb" src="${esc(port.src)}" data-fb1="${esc(port.fallback)}" data-fb2="${esc(port.placeholder)}" alt="${esc(item.name)}" loading="lazy" referrerpolicy="no-referrer" /></div>` +
+            `<div class="hcx-portrait-frame"><img class="hcx-portrait-thumb" src="${esc(port.src)}" data-fb1="${esc(port.fallback)}" data-fb2="${esc(port.placeholder)}" alt="${esc(item.name)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" /></div>` +
             `<div class="hcx-person-body">` +
               `<div class="hcx-person-top"><span class="hcx-person-name">${esc(item.name)}</span><span class="hcx-pill ${presenceCls}">${esc(item.presenceRaw)}</span></div>` +
               `<div class="hcx-person-title">${esc(item.faction)} · ${esc(item.realm)}</div>` +
@@ -1395,8 +1561,12 @@ export class WenxianYudieUI {
 
   renderPersonDetailHtml(person) {
     const basePort = this.bridge.resolvePortrait(person.id, person.faction);
-    const starUrl = this.assets?.resolveStarPortrait?.(person.id);
-    const port = starUrl ? { ...basePort, src: starUrl, fallback: basePort.src } : basePort;
+    const starUrl = this.textOnlyMode ? null : this.assets?.resolveStarPortrait?.(person.id);
+    const port = this.textOnlyMode
+      ? { src: basePort.placeholder, fallback: basePort.placeholder, placeholder: basePort.placeholder }
+      : starUrl
+        ? { ...basePort, src: starUrl, fallback: basePort.src }
+        : basePort;
     const presenceCls = person.isPresent ? 'is-jade' : '';
     const favorPct = person.favor === null ? 0 : clamp(person.favor, 0, 100);
     const obeyPct = person.obey === null ? 0 : clamp(person.obey, 0, 100);
@@ -1442,11 +1612,116 @@ export class WenxianYudieUI {
     );
   }
 
+  renderDiagnosticsView() {
+    if (!this.scrollEl) return;
+    this.scrollEl.classList.remove('is-host-mode');
+    const snap = this.getDiagnosticsSnapshot?.() || {};
+    const env = snap.env || detectRuntimeEnv();
+    const sw = snap.switches || { opening: true, status: true, map: true, scene: true };
+    const safeBoot = snap.safeBoot || { openingManual: false, sceneManual: false, source: 'auto' };
+    const assets = snap.assets || {};
+    const counters = snap.counters || {};
+    const activePanels = Array.isArray(snap.activePanels) ? snap.activePanels : [];
+    const failedPanels = Array.isArray(snap.failedPanels) ? snap.failedPanels : [];
+    const events = Array.isArray(snap.recentEvents) ? snap.recentEvents : [];
+
+    const modRows = [
+      ['opening', '开局问仙卷（首楼）', '关闭后保留首楼原文，不挂载开局面板'],
+      ['status', '天机状态栏（六大页）', '关闭后玉牒仅显示原生文字摘要，不创建状态栏 iframe'],
+      ['map', '九州 2.5D 舆图', '关闭后暂停地图面板加载，节省大图显存'],
+      ['scene', '正文剧情面板（传音/悬赏等）', '关闭后全部正文面板直接展示原始纯文本'],
+    ]
+      .map(([k, title, desc]) => {
+        const on = sw[k] !== false;
+        return (
+          `<div class="hcx-diag-switch-row">` +
+            `<div class="hcx-diag-switch-info"><strong>${esc(title)}</strong><span>${esc(desc)}</span></div>` +
+            `<button type="button" class="hcx-btn${on ? ' is-active' : ''}" data-hcx-act="toggle-mod-${k}">${on ? '已开启' : '已关闭'}</button>` +
+          `</div>`
+        );
+      })
+      .join('');
+
+    const safeOn = Boolean(safeBoot.openingManual || safeBoot.sceneManual);
+    const failedHtml = failedPanels.length
+      ? failedPanels
+          .map((f) => `<div class="hcx-diag-err-line">• [${esc(f.mode)}:${esc(f.panelKey)}] ${esc(f.reason)}</div>`)
+          .join('')
+      : '<div class="hcx-meta-line">暂无面板加载异常记录。</div>';
+
+    const activeHtml = activePanels.length
+      ? activePanels
+          .map((p) => `<span class="hcx-pill is-jade">${esc(p.mode)}:${esc(p.panelKey)}${p.floorIndex != null ? `#${p.floorIndex}` : ''}</span>`)
+          .join('')
+      : '<span class="hcx-pill">当前 0 个活跃 iframe 实例</span>';
+
+    const timelineHtml = events.length
+      ? events
+          .slice()
+          .reverse()
+          .map(
+            (ev) =>
+              `<div class="hcx-diag-log is-${esc(ev.level || 'info')}">` +
+                `<span>+${fmtNum(ev.relMs)}ms</span> <b>${esc(ev.type)}</b> ${esc(ev.detail)}` +
+              `</div>`
+          )
+          .join('')
+      : '<div class="hcx-meta-line">暂无启动日志</div>';
+
+    this.scrollEl.innerHTML =
+      `<section class="hcx-card" data-hcx-diag-panel="1" aria-label="iOS 安全启动与诊断概览">` +
+        `<div class="hcx-banner-row">` +
+          `<h3 class="hcx-section-title"><span>✦ 启动诊断与稳定性开关</span></h3>` +
+          `<div style="display:flex;gap:6px">` +
+            `<button type="button" class="hcx-btn" data-hcx-act="copy-diag">复制诊断</button>` +
+            `<button type="button" class="hcx-btn hcx-btn-gold" data-hcx-act="toggle-diag">返回面板</button>` +
+          `</div>` +
+        `</div>` +
+        `<div class="hcx-kv-grid">` +
+          `<div class="hcx-kv"><span>当前版本 / 阶段</span><strong>${esc(snap.version || '2.0.10-ios-beta')} · ${esc(snap.stage || 'ready')}</strong></div>` +
+          `<div class="hcx-kv"><span>运行环境</span><strong>${env.isIOS ? 'iOS/iPadOS' : env.isTouchMobile ? '触屏移动' : '桌面'}${env.isTauri ? ' · Tauri' : ''}</strong></div>` +
+          `<div class="hcx-kv"><span>活跃 iframe 实例</span><strong>${fmtNum(snap.activePanelCount ?? 0)} 个</strong></div>` +
+          `<div class="hcx-kv"><span>已请求图片资源</span><strong>总 ${fmtNum(assets.requestedCount ?? 0)}（缩略 ${fmtNum(assets.thumbRequestedCount ?? 0)} / 高清 ${fmtNum(assets.portraitRequestedCount ?? 0)} / 场景 ${fmtNum(assets.webpRequestedCount ?? 0)}）</strong></div>` +
+          `<div class="hcx-kv"><span>楼层扫描 / 跳过自触发</span><strong>${fmtNum(counters.floorScans ?? 0)} 次 / 拦截 ${fmtNum(counters.floorScanSkippedSelf ?? 0)} 次</strong></div>` +
+          `<div class="hcx-kv"><span>高度同步 / 回环熔断</span><strong>${fmtNum(counters.heightSyncRuns ?? 0)} 次 / 熔断 ${fmtNum(counters.heightSyncLoopGuards ?? 0)} 次</strong></div>` +
+        `</div>` +
+        `<div class="hcx-name-row">${activeHtml}</div>` +
+      `</section>` +
+      `<section class="hcx-card" aria-label="iOS 专项排查开关">` +
+        `<h3 class="hcx-section-title"><span>✦ iPhone / iOS 稳定性专项开关</span></h3>` +
+        `<div class="hcx-diag-switch-row">` +
+          `<div class="hcx-diag-switch-info"><strong>纯文字无图片诊断模式</strong><span>开启后彻底禁止加载任何立绘与场景 WebP（0 图片请求），用于定位白屏是否由图片解码引发</span></div>` +
+          `<button type="button" class="hcx-btn${this.textOnlyMode ? ' is-active hcx-btn-gold' : ''}" data-hcx-act="toggle-textonly">${this.textOnlyMode ? '已开启（0图）' : '未开启'}</button>` +
+        `</div>` +
+        `<div class="hcx-diag-switch-row">` +
+          `<div class="hcx-diag-switch-info"><strong>手机端安全启动（手动展开开局与正文）</strong><span>进入聊天 0 自动 iframe，点击「展开开局」或正文条后再加载（来源：${esc(safeBoot.source)}）</span></div>` +
+          `<button type="button" class="hcx-btn${safeOn ? ' is-active' : ''}" data-hcx-act="toggle-safeboot">${safeOn ? '已开启' : '未开启'}</button>` +
+        `</div>` +
+        `<div class="hcx-diag-switch-row">` +
+          `<div class="hcx-diag-switch-info"><strong>省电低耗模式（iOS 默认开启）</strong><span>关闭首页自动轮播、粒子画布、光效动画与高开销 backdrop-filter 模糊</span></div>` +
+          `<button type="button" class="hcx-btn${this.lite ? ' is-active' : ''}" data-hcx-act="lite">${this.lite ? '省电中' : '全效中'}</button>` +
+        `</div>` +
+      `</section>` +
+      `<section class="hcx-card" aria-label="四大模块独立开关">` +
+        `<h3 class="hcx-section-title"><span>✦ 面板独立开关与故障隔离</span></h3>` +
+        modRows +
+      `</section>` +
+      `<section class="hcx-card" aria-label="异常记录">` +
+        `<h3 class="hcx-section-title"><span>✦ 面板异常隔离记录（${failedPanels.length}）</span></h3>` +
+        failedHtml +
+      `</section>` +
+      `<details class="hcx-details" open><summary><span>✦ 最近启动与运行诊断记录（${events.length} 条）</span><span>收起 ▾</span></summary><div class="hcx-details-body">${timelineHtml}</div></details>`;
+  }
+
   dispose() {
     this.close();
     if (this.repositionTimer) {
       clearTimeout(this.repositionTimer);
       this.repositionTimer = null;
+    }
+    if (this.viewportTimer) {
+      clearTimeout(this.viewportTimer);
+      this.viewportTimer = null;
     }
     for (const fn of this.cleanups) {
       try {

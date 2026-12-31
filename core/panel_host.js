@@ -9,6 +9,8 @@
  * - 销毁时物理移除 iframe 与主机句柄，所有定时器/粒子动画/事件监听 100% 归零。
  */
 
+import { LAZY_PLACEHOLDER_SVG } from './assets.js';
+
 const panelCache = new Map();
 let beautyCssCache = null;
 let hostSeq = 0;
@@ -56,16 +58,19 @@ export async function mountPanelHost({
   panelKey,
   bridge,
   assets,
+  diagnostics = null,
   floorIndex = null,
   payloadText = '',
   mode = 'drawer', // 'drawer' | 'inline'
   theme = 'jade',
   lite = false,
+  textOnly = false,
   initialTab = null,
   onTabChanged = null,
   onSyncPrefs = null,
   onStateMutated = null,
   onJumpToTab = null,
+  onFatalError = null,
   isStale = null,
 }) {
   const staleNow = () => typeof isStale === 'function' && Boolean(isStale());
@@ -116,6 +121,25 @@ export async function mountPanelHost({
     panelKey,
     mode,
     createArtProxy: (artMap) => assets.createArtProxy(artMap),
+    isTextOnly: () => Boolean(textOnly || assets?.isTextOnlyMode?.()),
+    getLazyPlaceholder: () => LAZY_PLACEHOLDER_SVG,
+    resolvePortraitUrl: (personId, sectIdx = 0, size = 'thumb') => {
+      if (textOnly || assets?.isTextOnlyMode?.()) {
+        return assets?.getSectFallback ? assets.getSectFallback(Number(sectIdx) || 0) : LAZY_PLACEHOLDER_SVG;
+      }
+      const id = String(personId || '').trim();
+      if (id) {
+        const hit =
+          size === 'full'
+            ? assets?.resolveStarPortrait?.(id)
+            : assets?.resolveStarThumb?.(id) || assets?.resolveStarPortrait?.(id);
+        if (hit) return hit;
+      }
+      return assets?.getSectFallback ? assets.getSectFallback(Number(sectIdx) || 0) : LAZY_PLACEHOLDER_SVG;
+    },
+    reportError: (errMsg) => {
+      diagnostics?.recordFailure?.(panelKey, mode, String(errMsg || '面板脚本异常'));
+    },
     getStContext: () => bridge.getStContext(),
     getContextBinding: () => ({ ...boundCtx }),
     getFloorSwipe: (idx) => {
@@ -374,9 +398,59 @@ export async function mountPanelHost({
     `window.eventOn=window.TavernHelper.eventOn;` +
     `try{` +
       `document.documentElement.setAttribute('data-hcx-mode',${JSON.stringify(mode)});` +
+      `if(H.isTextOnly&&H.isTextOnly())document.documentElement.setAttribute('data-hcx-text-only','1');` +
       `localStorage.setItem('wx4.light',${theme === 'paper' ? "'1'" : "'0'"});` +
       `localStorage.setItem('wx4.perfLite',${lite ? "'1'" : "'0'"});` +
     `}catch(e){}` +
+    `window.addEventListener('error',function(ev){try{H.reportError&&H.reportError((ev&&ev.message)||'script error');}catch(e){}});` +
+    `window.addEventListener('unhandledrejection',function(ev){try{var r=ev&&ev.reason;H.reportError&&H.reportError((r&&r.message)||String(r||'promise rejection'));}catch(e){}});` +
+    `(function initLazyImages(){` +
+      `var lazyIo=null,lazyMo=null,scanTimer=null;` +
+      `function loadLazyImg(img){` +
+        `if(!img||img.getAttribute('data-hcx-loaded')==='1')return;` +
+        `img.setAttribute('data-hcx-loaded','1');` +
+        `if(lazyIo)try{lazyIo.unobserve(img);}catch(e){}` +
+        `if(H.isTextOnly&&H.isTextOnly())return;` +
+        `var pid=img.getAttribute('data-hcx-lazy-id')||'';` +
+        `var sect=Number(img.getAttribute('data-hcx-lazy-sect')||0);` +
+        `var sz=img.getAttribute('data-hcx-lazy-size')||'thumb';` +
+        `var url=H.resolvePortraitUrl?H.resolvePortraitUrl(pid,sect,sz):'';` +
+        `if(url)img.src=url;` +
+      `}` +
+      `function scanLazy(){` +
+        `if(!document.body)return;` +
+        `var imgs=document.querySelectorAll('img[data-hcx-lazy-id]:not([data-hcx-observed])');` +
+        `if(!imgs.length)return;` +
+        `for(var i=0;i<imgs.length;i++){` +
+          `var img=imgs[i];` +
+          `img.setAttribute('data-hcx-observed','1');` +
+          `if(H.isTextOnly&&H.isTextOnly()){img.setAttribute('data-hcx-loaded','1');continue;}` +
+          `if(lazyIo)lazyIo.observe(img);` +
+          `else loadLazyImg(img);` +
+        `}` +
+      `}` +
+      `function scheduleScan(){if(scanTimer)return;scanTimer=setTimeout(function(){scanTimer=null;scanLazy();},32);}` +
+      `window.__HCX_SCAN_LAZY__=scanLazy;` +
+      `function bootLazy(){` +
+        `if(typeof IntersectionObserver==='function'){` +
+          `lazyIo=new IntersectionObserver(function(entries){` +
+            `for(var i=0;i<entries.length;i++){` +
+              `if(entries[i].isIntersecting)loadLazyImg(entries[i].target);` +
+            `}` +
+          `},{rootMargin:'140px 0px',threshold:0.01});` +
+        `}` +
+        `if(typeof MutationObserver==='function'&&document.body){` +
+          `lazyMo=new MutationObserver(function(muts){` +
+            `for(var i=0;i<muts.length;i++){if(muts[i].addedNodes&&muts[i].addedNodes.length){scheduleScan();break;}}` +
+          `});` +
+          `lazyMo.observe(document.body,{childList:true,subtree:true});` +
+        `}` +
+        `scanLazy();` +
+      `}` +
+      `if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootLazy,{once:true});` +
+      `else bootLazy();` +
+      `window.addEventListener('pagehide',function(){try{lazyIo&&lazyIo.disconnect();lazyMo&&lazyMo.disconnect();if(scanTimer)clearTimeout(scanTimer);}catch(e){}});` +
+    `})();` +
     `})();</script>`;
 
   // 组装最终 HTML：替换 $1 payload + 注入美化样式 + 注入垫片
@@ -408,32 +482,94 @@ export async function mountPanelHost({
 
   container.innerHTML = '';
   container.appendChild(iframe);
+  diagnostics?.registerPanel?.(hostId, { panelKey, mode, floorIndex });
+  diagnostics?.clearFailure?.(panelKey, mode);
 
   let ro = null;
   let mo = null;
+  let heightTimer = null;
+  let loadTimeout = null;
+  let expandTimer = null;
+  let lastAppliedHeight = panelKey === 'opening' ? 680 : 220;
+  let heightBurstStart = 0;
+  let heightBurstCount = 0;
+  let heightLoopGuarded = false;
 
-  const syncInlineHeight = () => {
-    if (destroyed || mode !== 'inline') return;
+  const syncInlineHeightNow = () => {
+    if (destroyed || mode !== 'inline' || heightLoopGuarded) return;
     try {
       const doc = iframe.contentDocument;
       if (!doc || !doc.body) return;
       const dlgOpen = Boolean(doc.querySelector('dialog[open]'));
-      const rootEl = doc.querySelector('#root') || doc.body;
-      const h = Math.max(rootEl.scrollHeight || 0, doc.body.scrollHeight || 0);
+      const rootEl = doc.querySelector('#root') || doc.querySelector('#app') || doc.body;
+      // 使用内容自身高度，避免受 iframe viewport (100vh) 正反馈撑大
+      const rectH = Math.ceil(rootEl.getBoundingClientRect?.().height || 0);
+      const scrollH = Math.ceil(rootEl.scrollHeight || 0);
+      const h = Math.max(rectH, scrollH);
       const minH = dlgOpen ? 540 : panelKey === 'opening' ? 560 : 96;
       const maxH = panelKey === 'opening' ? 860 : 1200;
-      iframe.style.height = `${Math.min(maxH, Math.max(minH, h + 16))}px`;
+      const targetH = Math.min(maxH, Math.max(minH, h + 8));
+
+      // 高度差 < 6px 时跳过写入，彻底阻止亚像素/边框抖动回环
+      if (Math.abs(targetH - lastAppliedHeight) < 6) {
+        diagnostics?.bump?.('heightSyncSkipped');
+        return;
+      }
+
+      const now = Date.now();
+      if (now - heightBurstStart > 1000) {
+        heightBurstStart = now;
+        heightBurstCount = 0;
+      }
+      heightBurstCount += 1;
+      if (heightBurstCount > 8) {
+        heightLoopGuarded = true;
+        diagnostics?.bump?.('heightSyncLoopGuards');
+        diagnostics?.pushEvent?.('height_sync_loop_guarded', `${panelKey}: 1秒内高度变动超过8次，已熔断锁定于 ${lastAppliedHeight}px`, 'warn');
+        if (ro) {
+          try { ro.disconnect(); } catch {}
+          ro = null;
+        }
+        return;
+      }
+
+      lastAppliedHeight = targetH;
+      iframe.style.height = `${targetH}px`;
+      diagnostics?.bump?.('heightSyncRuns');
     } catch {}
   };
 
-  const applyThemeInside = (nextTheme, nextLite) => {
+  const syncInlineHeight = () => {
+    if (destroyed || mode !== 'inline' || heightLoopGuarded) return;
+    if (heightTimer) return;
+    heightTimer = setTimeout(() => {
+      heightTimer = null;
+      syncInlineHeightNow();
+    }, 120);
+  };
+
+  const applyThemeInside = (nextTheme, nextLite, nextTextOnly = textOnly) => {
     if (destroyed) return;
+    textOnly = Boolean(nextTextOnly);
     try {
       const doc = iframe.contentDocument;
+      const win = iframe.contentWindow;
       if (!doc) return;
       doc.documentElement.setAttribute('data-hcx-mode', mode);
       doc.documentElement.classList.toggle('light', nextTheme === 'paper');
       doc.documentElement.classList.toggle('lite', Boolean(nextLite));
+      if (textOnly) doc.documentElement.setAttribute('data-hcx-text-only', '1');
+      else doc.documentElement.removeAttribute('data-hcx-text-only');
+      try {
+        win?.localStorage?.setItem('wx4.light', nextTheme === 'paper' ? '1' : '0');
+        win?.localStorage?.setItem('wx4.perfLite', nextLite ? '1' : '0');
+      } catch {}
+      if (typeof win?.__HCX_SET_LITE__ === 'function') {
+        win.__HCX_SET_LITE__(Boolean(nextLite));
+      }
+      if (!textOnly && typeof win?.__HCX_SCAN_LAZY__ === 'function') {
+        win.__HCX_SCAN_LAZY__();
+      }
     } catch {}
   };
 
@@ -450,21 +586,45 @@ export async function mountPanelHost({
     } catch {}
   };
 
-  const onIframeLoad = () => {
+  loadTimeout = setTimeout(() => {
+    loadTimeout = null;
     if (destroyed) return;
-    applyThemeInside(theme, lite);
+    const msg = `面板 ${panelKey} 加载超时（>12s），已安全隔离`;
+    diagnostics?.recordFailure?.(panelKey, mode, msg);
+    if (typeof onFatalError === 'function') onFatalError(new Error(msg));
+  }, 12000);
+
+  const onIframeLoad = () => {
+    if (loadTimeout) {
+      clearTimeout(loadTimeout);
+      loadTimeout = null;
+    }
+    if (destroyed) return;
+    applyThemeInside(theme, lite, textOnly);
     ensureDrawerExpanded();
-    setTimeout(ensureDrawerExpanded, 60);
+    expandTimer = setTimeout(ensureDrawerExpanded, 60);
     try {
       const doc = iframe.contentDocument;
       if (mode === 'inline' && doc?.body) {
-        syncInlineHeight();
-        if (typeof ResizeObserver === 'function') {
+        syncInlineHeightNow();
+        const observeTarget = doc.querySelector('#root') || doc.querySelector('#app') || doc.body;
+        if (typeof ResizeObserver === 'function' && observeTarget) {
           ro = new ResizeObserver(syncInlineHeight);
-          ro.observe(doc.body);
+          ro.observe(observeTarget);
         }
-        mo = new MutationObserver(syncInlineHeight);
-        mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'class'] });
+        mo = new MutationObserver((muts) => {
+          for (const m of muts) {
+            if (m.type === 'childList' && (m.addedNodes.length || m.removedNodes.length)) {
+              syncInlineHeight();
+              return;
+            }
+            if (m.type === 'attributes' && m.attributeName === 'open') {
+              syncInlineHeight();
+              return;
+            }
+          }
+        });
+        mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
       }
     } catch {}
   };
@@ -545,6 +705,18 @@ export async function mountPanelHost({
   function destroy() {
     if (destroyed) return;
     destroyed = true;
+    if (heightTimer) {
+      clearTimeout(heightTimer);
+      heightTimer = null;
+    }
+    if (loadTimeout) {
+      clearTimeout(loadTimeout);
+      loadTimeout = null;
+    }
+    if (expandTimer) {
+      clearTimeout(expandTimer);
+      expandTimer = null;
+    }
     iframe.removeEventListener('load', onIframeLoad);
     if (ro) {
       try { ro.disconnect(); } catch {}
@@ -561,6 +733,10 @@ export async function mountPanelHost({
     contextRebindCallbacks.clear();
     varUpdateCallbacks.clear();
     delete registry[hostId];
+    diagnostics?.unregisterPanel?.(hostId);
+    try {
+      iframe.contentWindow?.__HCX_SET_LITE__?.(true);
+    } catch {}
     iframe.srcdoc = '<!doctype html><html><body></body></html>';
     iframe.remove();
   }

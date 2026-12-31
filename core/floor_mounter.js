@@ -1,11 +1,11 @@
 /**
- * 《问仙玉牒》v2.0.1 · 楼层原位按需挂载与长聊天滑窗回收器
+ * 《问仙玉牒》v2.0.10 · iOS 安全启动楼层原位按需挂载与长聊天滑窗回收器
  *
- * v2.0.1 关键升级：
- * - 持续观察楼层宿主进入/离开视口（绝不挂载后 unobserve），离开视口自动延迟休眠并销毁 iframe，保留最后高度防滚动条跳动。
- * - 维护活跃内联面板上限（默认 maxAlivePanels = 4，LRU 优先淘汰屏幕外最久未访问面板），百楼长聊天内存不再线性累积。
- * - 滚回已休眠楼层进入视口时自动无感重新挂载，亦支持手动点击占位条唤醒。
- * - 严防流式重绘重复挂载；历史楼层按原 payload 与 floorIndex 呈现，绝不改写当前进度。
+ * v2.0.10 稳定性核心升级：
+ * 1. 手机端安全启动：进入聊天默认 0 自动开局 iframe（仅静态「展开开局」入口），iOS/触屏手机正文面板默认点击展开。
+ * 2. MutationObserver 自修改重入屏蔽 + 节点过滤 + 120ms 防抖合并，彻底杜绝扫描自激循环。
+ * 3. 首楼未初始化幂等状态机：绝不无限重试、绝不重复销毁重建开局面板。
+ * 4. 四大模块独立开关与故障隔离：关闭或加载失败时立即恢复 .hcx-fallback-box 原始纯文本，不影响聊天操作。
  */
 
 import { mountPanelHost } from './panel_host.js';
@@ -35,12 +35,30 @@ function resolveMessageFloorIndex(el) {
   return Number.isFinite(n) ? n : null;
 }
 
+function isInsideOwnMount(node) {
+  if (!node) return false;
+  const el = node.nodeType === 1 ? node : node.parentElement;
+  return Boolean(el && el.closest && el.closest('.hcx-inline-mount'));
+}
+
+function nodeMayAffectFloorHost(node) {
+  if (!node || node.nodeType !== 1) return false;
+  if (node.classList?.contains('hcx-inline-mount')) return false;
+  if (node.classList?.contains('hcx-floor-host')) return true;
+  if (node.classList?.contains('mes') || node.hasAttribute?.('mesid')) return true;
+  return Boolean(node.querySelector && node.querySelector('.hcx-floor-host[data-hcx-kind]'));
+}
+
 export function createFloorMounter({
   bridge,
   assets,
+  diagnostics = null,
   getTheme,
   getLite,
+  getTextOnly = () => false,
   getQuickHideScenes,
+  getModuleSwitches = () => ({ opening: true, status: true, map: true, scene: true }),
+  getSafeBootFlags = () => ({ openingManual: false, sceneManual: false }),
   onOpenDrawer,
   onStateMutated,
   maxAlivePanels = 4,
@@ -49,9 +67,20 @@ export function createFloorMounter({
   let active = false;
   let mo = null;
   let io = null;
+  let scanDebounceTimer = null;
+  let selfMutatingDepth = 0;
   let accessClock = 0;
   const mountedMap = new WeakMap();
   const activeRecords = new Set();
+
+  function withSelfDomMutation(fn) {
+    selfMutatingDepth += 1;
+    try {
+      return fn();
+    } finally {
+      selfMutatingDepth = Math.max(0, selfMutatingDepth - 1);
+    }
+  }
 
   function getScanRoot() {
     return document.querySelector('#chat, #sim-chat-wrap') || document.body;
@@ -61,6 +90,19 @@ export function createFloorMounter({
     const rawPre = hostEl.querySelector('.hcx-fallback-raw');
     if (rawPre) return rawPre.textContent || '';
     return hostEl.getAttribute('data-hcx-payload') || '';
+  }
+
+  function isModuleEnabled(kind) {
+    const sw = getModuleSwitches?.() || {};
+    if (kind === 'opening') return sw.opening !== false;
+    if (kind === 'status') return sw.status !== false;
+    if (kind === 'map') return sw.map !== false;
+    return sw.scene !== false;
+  }
+
+  function getEffectiveMaxAlive() {
+    const flags = getSafeBootFlags?.() || {};
+    return flags.sceneManual || flags.openingManual ? Math.min(maxAlivePanels, 2) : maxAlivePanels;
   }
 
   function shouldHideKind(kind, rec) {
@@ -78,6 +120,131 @@ export function createFloorMounter({
     return Array.from(activeRecords).filter((r) => r.handle && SCENE_HIDEABLE.has(r.kind));
   }
 
+  function destroyRecordHandle(rec) {
+    clearRecycleTimer(rec);
+    if (rec.handle) {
+      try {
+        rec.handle.destroy();
+      } catch {}
+      rec.handle = null;
+    }
+    withSelfDomMutation(() => {
+      rec.hostEl?.removeAttribute('data-hcx-mounted');
+    });
+  }
+
+  function restoreRawFallback(rec, reasonText = '') {
+    destroyRecordHandle(rec);
+    withSelfDomMutation(() => {
+      if (rec.fallbackEl) rec.fallbackEl.style.display = '';
+      if (reasonText) {
+        rec.mountBox.innerHTML =
+          `<div class="hcx-floor-err">` +
+            `<span>${reasonText}</span>` +
+            `<button type="button" class="hcx-btn" data-hcx-retry="1">重试加载</button>` +
+          `</div>`;
+        rec.mountBox.onclick = (e) => {
+          if (e.target.closest('[data-hcx-retry]')) {
+            rec.failed = false;
+            rec.userExpanded = true;
+            if (rec.fallbackEl) rec.fallbackEl.style.display = 'none';
+            mountInteractive(rec.hostEl, rec);
+          }
+        };
+      } else {
+        rec.mountBox.innerHTML = '';
+        rec.mountBox.onclick = null;
+      }
+    });
+  }
+
+  function renderDisabledBar(rec) {
+    destroyRecordHandle(rec);
+    withSelfDomMutation(() => {
+      if (rec.fallbackEl) rec.fallbackEl.style.display = '';
+      rec.mountBox.innerHTML =
+        `<div class="hcx-floor-hidden-bar" data-hcx-disabled="1">` +
+          `<span>模块已关闭：${KIND_LABELS[rec.kind] || rec.kind}（已保留原始纯文本，可在玉牒「诊断/开关」中重新启用）</span>` +
+        `</div>`;
+      rec.mountBox.onclick = null;
+    });
+  }
+
+  function renderStaticOpeningEntry(rec, { completed = false, daoName = '', statusHint = '' } = {}) {
+    destroyRecordHandle(rec);
+    withSelfDomMutation(() => {
+      if (rec.fallbackEl) rec.fallbackEl.style.display = 'none';
+      if (completed) {
+        rec.mountBox.innerHTML =
+          `<div class="hcx-floor-shortcut" data-hcx-opening-static="completed">` +
+            `<div class="hcx-floor-shortcut-info">` +
+              `<strong>✦ 开局问仙卷已完成启程</strong>` +
+              `<span>当前道号：${daoName || '道友'}（为避免误重建档，首楼开局卷已自动收起）</span>` +
+            `</div>` +
+            `<div class="hcx-floor-shortcut-acts">` +
+              `<button type="button" class="hcx-btn" data-hcx-open="terminal">打开问仙玉牒</button>` +
+            `</div>` +
+          `</div>`;
+        rec.mountBox.onclick = (e) => {
+          if (e.target.closest('[data-hcx-open]')) onOpenDrawer?.('terminal');
+        };
+        return;
+      }
+
+      const subText = statusHint || '安全启动：未自动创建大面板与图库，点击下方按钮后再载入四步开局页';
+      rec.mountBox.innerHTML =
+        `<div class="hcx-floor-shortcut hcx-opening-safe-card" data-hcx-opening-static="ready">` +
+          `<div class="hcx-floor-shortcut-info">` +
+            `<strong>✦ 开局问仙卷 · 红尘启程入口</strong>` +
+            `<span>${subText}</span>` +
+          `</div>` +
+          `<div class="hcx-floor-shortcut-acts">` +
+            `<button type="button" class="hcx-btn hcx-btn-gold" data-hcx-expand-opening="1">✦ 展开开局</button>` +
+            `<button type="button" class="hcx-btn" data-hcx-open="terminal">打开问仙玉牒</button>` +
+          `</div>` +
+        `</div>`;
+      rec.mountBox.onclick = (e) => {
+        if (e.target.closest('[data-hcx-expand-opening]')) {
+          rec.userExpanded = true;
+          rec.forceExpandOpening = true;
+          mountInteractive(rec.hostEl, rec);
+        } else if (e.target.closest('[data-hcx-open]')) {
+          onOpenDrawer?.('terminal');
+        }
+      };
+    });
+  }
+
+  function renderStaticSceneEntry(rec) {
+    destroyRecordHandle(rec);
+    withSelfDomMutation(() => {
+      if (rec.fallbackEl) rec.fallbackEl.style.display = 'none';
+      rec.mountBox.innerHTML =
+        `<div class="hcx-floor-shortcut hcx-scene-safe-bar" data-hcx-scene-static="1">` +
+          `<div class="hcx-floor-shortcut-info">` +
+            `<strong>✦ ${KIND_LABELS[rec.kind] || rec.kind}</strong>` +
+            `<span>手机安全启动：按需点击展开，关闭或离屏后自动释放内存</span>` +
+          `</div>` +
+          `<div class="hcx-floor-shortcut-acts">` +
+            `<button type="button" class="hcx-btn hcx-btn-gold" data-hcx-expand-scene="1">展开面板</button>` +
+            `<button type="button" class="hcx-btn" data-hcx-show-raw="1">看原文</button>` +
+          `</div>` +
+        `</div>`;
+      rec.mountBox.onclick = (e) => {
+        if (e.target.closest('[data-hcx-expand-scene]')) {
+          rec.userExpanded = true;
+          rec.inView = true;
+          mountInteractive(rec.hostEl, rec);
+        } else if (e.target.closest('[data-hcx-show-raw]')) {
+          if (rec.fallbackEl) {
+            const shown = rec.fallbackEl.style.display !== 'none';
+            rec.fallbackEl.style.display = shown ? 'none' : '';
+          }
+        }
+      };
+    });
+  }
+
   /**
    * 休眠并物理销毁屏幕外内联 iframe，保留占位高度防止长聊天滚动跳动
    */
@@ -88,48 +255,60 @@ export function createFloorMounter({
       const h = rec.handle.iframe?.getBoundingClientRect?.().height || rec.lastHeight || 160;
       if (h > 40) rec.lastHeight = Math.round(h);
     } catch {}
-    rec.handle.destroy();
-    rec.handle = null;
-    rec.hostEl.removeAttribute('data-hcx-mounted');
+    destroyRecordHandle(rec);
+
+    if (!isModuleEnabled(rec.kind)) {
+      renderDisabledBar(rec);
+      return;
+    }
 
     if (shouldHideKind(rec.kind, rec)) {
       renderHiddenBar(rec);
       return;
     }
 
+    const flags = getSafeBootFlags?.() || {};
+    if (flags.sceneManual && SCENE_HIDEABLE.has(rec.kind)) {
+      rec.userExpanded = false;
+      renderStaticSceneEntry(rec);
+      return;
+    }
+
     const minH = Math.max(72, Math.min(rec.lastHeight || 120, 420));
-    rec.mountBox.innerHTML =
-      `<div class="hcx-floor-hibernated" style="min-height:${minH}px" data-hcx-hibernated="1">` +
-        `<div><strong>✦ ${KIND_LABELS[rec.kind] || rec.kind}</strong><span>离屏已自动休眠释放内存，滑回视口自动恢复</span></div>` +
-        `<button type="button" class="hcx-btn" data-hcx-wake="1">立即展开</button>` +
-      `</div>`;
-    rec.mountBox.onclick = (e) => {
-      if (e.target.closest('[data-hcx-wake]')) {
-        rec.inView = true;
-        mountInteractive(rec.hostEl, rec);
-      }
-    };
+    withSelfDomMutation(() => {
+      rec.mountBox.innerHTML =
+        `<div class="hcx-floor-hibernated" style="min-height:${minH}px" data-hcx-hibernated="1">` +
+          `<div><strong>✦ ${KIND_LABELS[rec.kind] || rec.kind}</strong><span>离屏已自动休眠释放内存，滑回视口自动恢复</span></div>` +
+          `<button type="button" class="hcx-btn" data-hcx-wake="1">立即展开</button>` +
+        `</div>`;
+      rec.mountBox.onclick = (e) => {
+        if (e.target.closest('[data-hcx-wake]')) {
+          rec.inView = true;
+          rec.userExpanded = true;
+          mountInteractive(rec.hostEl, rec);
+        }
+      };
+    });
   }
 
   /**
    * 强制执行活跃上限（LRU 淘汰离屏最久未访问的面板）
    */
   function enforceAliveCap(exceptRec = null) {
+    const cap = getEffectiveMaxAlive();
     const alive = getAliveSceneRecords().filter((r) => r !== exceptRec);
-    if (alive.length < maxAlivePanels) return;
+    if (alive.length < cap) return;
 
-    // 优先淘汰当前不在视口内的面板，按 lastAccess 从旧到新排
     alive.sort((a, b) => {
       if (a.inView !== b.inView) return a.inView ? 1 : -1;
       return (a.lastAccess || 0) - (b.lastAccess || 0);
     });
 
-    const needDrop = alive.length - (maxAlivePanels - 1);
+    const needDrop = alive.length - (cap - 1);
     let dropped = 0;
     for (const r of alive) {
       if (dropped >= needDrop) break;
-      // 尽量不卸载当前正处于视口中的面板，除非极端情况全屏同时堆满
-      if (!r.inView || alive.length > maxAlivePanels + 2) {
+      if (!r.inView || alive.length > cap + 1) {
         hibernateRecord(r);
         dropped += 1;
       }
@@ -147,37 +326,54 @@ export function createFloorMounter({
   }
 
   function renderHiddenBar(rec) {
-    rec.mountBox.innerHTML =
-      `<div class="hcx-floor-hidden-bar">` +
-        `<span>已快关正文面板：${KIND_LABELS[rec.kind] || rec.kind}</span>` +
-        `<button type="button" class="hcx-btn" data-hcx-temp-show="1">临时查看</button>` +
-      `</div>`;
-    rec.mountBox.onclick = (e) => {
-      if (e.target.closest('[data-hcx-temp-show]')) {
-        rec.tempShown = true;
-        mountInteractive(rec.hostEl, rec);
-      }
-    };
+    destroyRecordHandle(rec);
+    withSelfDomMutation(() => {
+      if (rec.fallbackEl) rec.fallbackEl.style.display = 'none';
+      rec.mountBox.innerHTML =
+        `<div class="hcx-floor-hidden-bar">` +
+          `<span>已快关正文面板：${KIND_LABELS[rec.kind] || rec.kind}</span>` +
+          `<button type="button" class="hcx-btn" data-hcx-temp-show="1">临时查看</button>` +
+        `</div>`;
+      rec.mountBox.onclick = (e) => {
+        if (e.target.closest('[data-hcx-temp-show]')) {
+          rec.tempShown = true;
+          rec.userExpanded = true;
+          mountInteractive(rec.hostEl, rec);
+        }
+      };
+    });
   }
 
   function renderStatusShortcut(rec) {
-    const box = rec.mountBox;
-    box.innerHTML =
-      `<div class="hcx-floor-shortcut">` +
-        `<div class="hcx-floor-shortcut-info">` +
-          `<strong>✦ 问仙玉牒已接管本楼状态</strong>` +
-          `<span>六大分页与九州 2.5D 舆图已迁入独立扩展，正文零负重</span>` +
-        `</div>` +
-        `<div class="hcx-floor-shortcut-acts">` +
-          `<button type="button" class="hcx-btn" data-hcx-open="terminal">打开问仙玉牒</button>` +
-          `<button type="button" class="hcx-btn" data-hcx-open="map">九州 2.5D 舆图</button>` +
-        `</div>` +
-      `</div>`;
-    box.onclick = (e) => {
-      const b = e.target.closest('[data-hcx-open]');
-      if (!b) return;
-      onOpenDrawer?.(b.getAttribute('data-hcx-open'));
-    };
+    destroyRecordHandle(rec);
+    withSelfDomMutation(() => {
+      if (rec.fallbackEl) rec.fallbackEl.style.display = 'none';
+      const box = rec.mountBox;
+      box.innerHTML =
+        `<div class="hcx-floor-shortcut">` +
+          `<div class="hcx-floor-shortcut-info">` +
+            `<strong>✦ 问仙玉牒已接管本楼状态</strong>` +
+            `<span>六大分页与九州 2.5D 舆图已迁入独立扩展，正文零负重</span>` +
+          `</div>` +
+          `<div class="hcx-floor-shortcut-acts">` +
+            `<button type="button" class="hcx-btn" data-hcx-open="terminal">打开问仙玉牒</button>` +
+            `<button type="button" class="hcx-btn" data-hcx-open="map">九州 2.5D 舆图</button>` +
+          `</div>` +
+        `</div>`;
+      box.onclick = (e) => {
+        const b = e.target.closest('[data-hcx-open]');
+        if (!b) return;
+        onOpenDrawer?.(b.getAttribute('data-hcx-open'));
+      };
+    });
+  }
+
+  function isOpeningCompletedRead(latest) {
+    if (!latest || latest.status !== 'ready' || !latest.view) return false;
+    const explicit = latest.rawStatData?.主角?.开局已完成;
+    if (explicit === true) return true;
+    if (explicit === false) return false;
+    return Boolean(latest.view.player?.daoName && latest.view.player.daoName !== '{{user}}');
   }
 
   async function mountInteractive(hostEl, rec) {
@@ -185,24 +381,9 @@ export function createFloorMounter({
     clearRecycleTimer(rec);
     rec.lastAccess = ++accessClock;
 
-    if (rec.kind === 'opening' && !rec.forceExpandOpening) {
-      const latest = await bridge.readLatestState();
-      if (latest?.status === 'ready' && latest.view && latest.view.player.daoName !== '{{user}}') {
-        rec.mountBox.innerHTML =
-          `<div class="hcx-floor-shortcut">` +
-            `<div class="hcx-floor-shortcut-info">` +
-              `<strong>✦ 开局问仙卷已完成启程</strong>` +
-              `<span>当前道号：${latest.view.player.daoName}（为避免误重建档，首楼开局卷已自动收起）</span>` +
-            `</div>` +
-            `<div class="hcx-floor-shortcut-acts">` +
-              `<button type="button" class="hcx-btn" data-hcx-open="terminal">打开问仙玉牒</button>` +
-            `</div>` +
-          `</div>`;
-        rec.mountBox.onclick = (e) => {
-          if (e.target.closest('[data-hcx-open]')) onOpenDrawer?.('terminal');
-        };
-        return;
-      }
+    if (!isModuleEnabled(rec.kind)) {
+      renderDisabledBar(rec);
+      return;
     }
 
     if (rec.kind === 'status') {
@@ -210,8 +391,42 @@ export function createFloorMounter({
       return;
     }
 
+    const safeFlags = getSafeBootFlags?.() || {};
+
+    if (rec.kind === 'opening') {
+      // 首楼未初始化或安全启动：避免重复评估与重复创建开局 iframe
+      if (!rec.forceExpandOpening) {
+        const latest = await bridge.readLatestState();
+        if (!active || !hostEl.isConnected) return;
+        if (isOpeningCompletedRead(latest)) {
+          rec.openingState = 'completed_collapsed';
+          renderStaticOpeningEntry(rec, { completed: true, daoName: latest.view.player.daoName });
+          return;
+        }
+        if (latest?.status === 'uninitialized') {
+          diagnostics?.bump?.('uninitializedHits');
+        }
+        if (safeFlags.openingManual && !rec.userExpanded) {
+          rec.openingState = 'static_prompt';
+          const hint =
+            latest?.status === 'missing_helper'
+              ? '未检测到酒馆助手接口，请先检查扩展启用状态，或点击下方尝试展开开局'
+              : latest?.status === 'uninitialized'
+                ? '首楼尚未完成开局设定（安全启动未自动挂载 iframe），点击「展开开局」后加载四步开局页'
+                : '手机安全启动：点击「展开开局」后再载入四步开局页，避免进聊内存暴涨';
+          renderStaticOpeningEntry(rec, { completed: false, statusHint: hint });
+          return;
+        }
+      }
+    }
+
     if (shouldHideKind(rec.kind, rec)) {
       renderHiddenBar(rec);
+      return;
+    }
+
+    if (SCENE_HIDEABLE.has(rec.kind) && safeFlags.sceneManual && !rec.userExpanded) {
+      renderStaticSceneEntry(rec);
       return;
     }
 
@@ -220,18 +435,32 @@ export function createFloorMounter({
     }
 
     rec.mounting = true;
+    if (rec.kind === 'opening') rec.openingState = 'mounting';
     try {
+      withSelfDomMutation(() => {
+        if (rec.fallbackEl) rec.fallbackEl.style.display = 'none';
+      });
+
       const handle = await mountPanelHost({
         container: rec.mountBox,
         panelKey: rec.kind,
         bridge,
         assets,
+        diagnostics,
         floorIndex: rec.floorIndex,
         payloadText: rec.payload,
         mode: 'inline',
         theme: getTheme(),
         lite: getLite(),
-        onStateMutated,
+        textOnly: Boolean(getTextOnly?.()),
+        onStateMutated: (res) => {
+          onStateMutated?.(res);
+        },
+        onFatalError: (err) => {
+          rec.failed = true;
+          if (rec.kind === 'opening') rec.openingState = 'failed';
+          restoreRawFallback(rec, `面板「${KIND_LABELS[rec.kind] || rec.kind}」加载异常（已保留原始纯文本，不影响继续聊天）：${String(err?.message || err)}`);
+        },
         isStale: () => !active || !hostEl.isConnected || !rec.mounting,
       });
       if (!handle) return;
@@ -240,15 +469,41 @@ export function createFloorMounter({
         return;
       }
       rec.handle = handle;
+      rec.failed = false;
       rec.lastAccess = ++accessClock;
-      hostEl.setAttribute('data-hcx-mounted', '1');
-      // 挂载异步返回后若已经滑离视口，按正常规则进入离屏休眠
+      if (rec.kind === 'opening') rec.openingState = 'mounted';
+      withSelfDomMutation(() => {
+        hostEl.setAttribute('data-hcx-mounted', '1');
+        // 手机安全启动下给展开的开局或正文面板挂一个极轻的「收起释放」顶部控制条
+        if ((rec.kind === 'opening' && safeFlags.openingManual) || (SCENE_HIDEABLE.has(rec.kind) && safeFlags.sceneManual)) {
+          const bar = document.createElement('div');
+          bar.className = 'hcx-inline-collapse-bar';
+          bar.innerHTML =
+            `<span>✦ ${KIND_LABELS[rec.kind] || rec.kind}</span>` +
+            `<button type="button" class="hcx-btn" data-hcx-collapse-inline="1">收起释放内存</button>`;
+          bar.addEventListener('click', (e) => {
+            if (!e.target.closest('[data-hcx-collapse-inline]')) return;
+            rec.userExpanded = false;
+            rec.forceExpandOpening = false;
+            if (rec.kind === 'opening') {
+              rec.openingState = 'static_prompt';
+              renderStaticOpeningEntry(rec, { completed: false });
+            } else {
+              renderStaticSceneEntry(rec);
+            }
+          });
+          rec.mountBox.insertBefore(bar, rec.mountBox.firstChild);
+        }
+      });
+
       if (SCENE_HIDEABLE.has(rec.kind) && !rec.inView && io) {
         scheduleHibernate(rec);
       }
     } catch (err) {
-      if (rec.fallbackEl) rec.fallbackEl.style.display = '';
-      rec.mountBox.innerHTML = `<div class="hcx-floor-err">面板加载失败（原纯文本已保留）：${String(err?.message || err)}</div>`;
+      rec.failed = true;
+      if (rec.kind === 'opening') rec.openingState = 'failed';
+      diagnostics?.recordFailure?.(rec.kind, 'inline', String(err?.message || err));
+      restoreRawFallback(rec, `面板加载失败（原纯文本已保留）：${String(err?.message || err)}`);
     } finally {
       rec.mounting = false;
     }
@@ -265,25 +520,25 @@ export function createFloorMounter({
 
     const existing = mountedMap.get(hostEl);
     if (existing) {
-      if (existing.sig === sig) return;
-      clearRecycleTimer(existing);
-      if (existing.handle) {
-        existing.handle.destroy();
-        existing.handle = null;
+      if (existing.sig === sig) {
+        // 幂等保护：已存在同签名节点，绝不重复销毁重建
+        return;
       }
+      destroyRecordHandle(existing);
       io?.unobserve(hostEl);
       activeRecords.delete(existing);
     }
 
     const fallbackEl = hostEl.querySelector('.hcx-fallback-box');
-    if (fallbackEl) fallbackEl.style.display = 'none';
 
     let mountBox = hostEl.querySelector(':scope > .hcx-inline-mount');
-    if (!mountBox) {
-      mountBox = document.createElement('div');
-      mountBox.className = 'hcx-inline-mount';
-      hostEl.appendChild(mountBox);
-    }
+    withSelfDomMutation(() => {
+      if (!mountBox) {
+        mountBox = document.createElement('div');
+        mountBox.className = 'hcx-inline-mount';
+        hostEl.appendChild(mountBox);
+      }
+    });
 
     const rec = {
       hostEl,
@@ -295,6 +550,10 @@ export function createFloorMounter({
       mountBox,
       handle: null,
       mounting: false,
+      failed: false,
+      openingState: 'idle',
+      userExpanded: false,
+      forceExpandOpening: false,
       tempShown: false,
       inView: false,
       lastAccess: 0,
@@ -304,21 +563,48 @@ export function createFloorMounter({
     mountedMap.set(hostEl, rec);
     activeRecords.add(rec);
 
-    if (kind === 'opening' || kind === 'status' || !io) {
+    if (!isModuleEnabled(kind)) {
+      renderDisabledBar(rec);
+      return;
+    }
+
+    if (kind === 'status') {
+      renderStatusShortcut(rec);
+      return;
+    }
+
+    const safeFlags = getSafeBootFlags?.() || {};
+
+    if (kind === 'opening') {
+      rec.inView = true;
+      mountInteractive(hostEl, rec);
+      return;
+    }
+
+    if (safeFlags.sceneManual) {
+      renderStaticSceneEntry(rec);
+      if (io) io.observe(hostEl);
+      return;
+    }
+
+    if (!io) {
       rec.inView = true;
       mountInteractive(hostEl, rec);
     } else {
-      // 持续观察进入与离开视口，绝不在首次挂载后 unobserve
       io.observe(hostEl);
     }
   }
 
   function scanNow() {
     if (!active) return;
+    if (scanDebounceTimer) {
+      clearTimeout(scanDebounceTimer);
+      scanDebounceTimer = null;
+    }
+    diagnostics?.bump?.('floorScans');
     for (const rec of Array.from(activeRecords)) {
       if (!rec.hostEl.isConnected) {
-        clearRecycleTimer(rec);
-        rec.handle?.destroy();
+        destroyRecordHandle(rec);
         io?.unobserve(rec.hostEl);
         activeRecords.delete(rec);
       }
@@ -330,6 +616,18 @@ export function createFloorMounter({
     }
   }
 
+  function scheduleScan(delayMs = 120) {
+    if (!active) return;
+    if (scanDebounceTimer) {
+      diagnostics?.bump?.('floorScanDebounced');
+      return;
+    }
+    scanDebounceTimer = setTimeout(() => {
+      scanDebounceTimer = null;
+      if (active) scanNow();
+    }, delayMs);
+  }
+
   function start() {
     if (active) return;
     active = true;
@@ -338,6 +636,7 @@ export function createFloorMounter({
     if (typeof IntersectionObserver === 'function') {
       io = new IntersectionObserver(
         (entries) => {
+          const safeFlags = getSafeBootFlags?.() || {};
           for (const entry of entries) {
             const rec = mountedMap.get(entry.target);
             if (!rec) continue;
@@ -345,7 +644,11 @@ export function createFloorMounter({
             if (entry.isIntersecting) {
               clearRecycleTimer(rec);
               rec.lastAccess = ++accessClock;
-              if (!rec.handle && !rec.mounting) {
+              if (!isModuleEnabled(rec.kind)) continue;
+              if (safeFlags.sceneManual && SCENE_HIDEABLE.has(rec.kind) && !rec.userExpanded) {
+                continue;
+              }
+              if (!rec.handle && !rec.mounting && !rec.failed) {
                 mountInteractive(entry.target, rec);
               }
             } else if (rec.handle && SCENE_HIDEABLE.has(rec.kind)) {
@@ -357,30 +660,88 @@ export function createFloorMounter({
       );
     }
 
-    mo = new MutationObserver(() => {
-      if (active) scanNow();
+    mo = new MutationObserver((mutations) => {
+      if (!active) return;
+      if (selfMutatingDepth > 0) {
+        diagnostics?.bump?.('floorScanSkippedSelf');
+        return;
+      }
+      let relevant = false;
+      for (const m of mutations) {
+        if (isInsideOwnMount(m.target)) continue;
+        for (const n of m.addedNodes) {
+          if (nodeMayAffectFloorHost(n)) {
+            relevant = true;
+            break;
+          }
+        }
+        if (relevant) break;
+        for (const n of m.removedNodes) {
+          if (nodeMayAffectFloorHost(n)) {
+            relevant = true;
+            break;
+          }
+        }
+        if (relevant) break;
+      }
+      if (!relevant) {
+        diagnostics?.bump?.('floorScanSkippedSelf');
+        return;
+      }
+      scheduleScan(120);
     });
     mo.observe(root, { childList: true, subtree: true });
 
     scanNow();
   }
 
-  function applyTheme(theme, lite) {
+  function applyTheme(theme, lite, textOnly = getTextOnly?.()) {
     for (const rec of activeRecords) {
-      rec.handle?.applyTheme(theme, lite);
+      rec.handle?.applyTheme(theme, lite, textOnly);
     }
   }
 
   function syncQuickHide() {
     for (const rec of activeRecords) {
       if (!SCENE_HIDEABLE.has(rec.kind)) continue;
+      if (!isModuleEnabled(rec.kind)) {
+        renderDisabledBar(rec);
+        continue;
+      }
       if (shouldHideKind(rec.kind, rec)) {
-        clearRecycleTimer(rec);
-        if (rec.handle) {
-          rec.handle.destroy();
-          rec.handle = null;
-        }
         renderHiddenBar(rec);
+      } else {
+        const safeFlags = getSafeBootFlags?.() || {};
+        if (safeFlags.sceneManual && !rec.userExpanded) {
+          renderStaticSceneEntry(rec);
+        } else if (rec.inView && !rec.handle && !rec.mounting) {
+          mountInteractive(rec.hostEl, rec);
+        }
+      }
+    }
+  }
+
+  function syncModuleSwitches() {
+    const safeFlags = getSafeBootFlags?.() || {};
+    for (const rec of activeRecords) {
+      if (!isModuleEnabled(rec.kind)) {
+        renderDisabledBar(rec);
+        continue;
+      }
+      if (rec.kind === 'status') {
+        renderStatusShortcut(rec);
+        continue;
+      }
+      if (rec.kind === 'opening') {
+        if (!rec.handle && !rec.mounting) {
+          mountInteractive(rec.hostEl, rec);
+        }
+        continue;
+      }
+      if (shouldHideKind(rec.kind, rec)) {
+        renderHiddenBar(rec);
+      } else if (safeFlags.sceneManual && !rec.userExpanded) {
+        if (!rec.handle) renderStaticSceneEntry(rec);
       } else if (rec.inView && !rec.handle && !rec.mounting) {
         mountInteractive(rec.hostEl, rec);
       }
@@ -389,6 +750,10 @@ export function createFloorMounter({
 
   function stop() {
     active = false;
+    if (scanDebounceTimer) {
+      clearTimeout(scanDebounceTimer);
+      scanDebounceTimer = null;
+    }
     if (mo) {
       try { mo.disconnect(); } catch {}
       mo = null;
@@ -397,14 +762,15 @@ export function createFloorMounter({
       try { io.disconnect(); } catch {}
       io = null;
     }
-    for (const rec of Array.from(activeRecords)) {
-      clearRecycleTimer(rec);
-      rec.handle?.destroy();
-      rec.mountBox?.remove();
-      if (rec.fallbackEl) rec.fallbackEl.style.display = '';
-      rec.hostEl?.removeAttribute('data-hcx-mounted');
-      mountedMap.delete(rec.hostEl);
-    }
+    withSelfDomMutation(() => {
+      for (const rec of Array.from(activeRecords)) {
+        destroyRecordHandle(rec);
+        rec.mountBox?.remove();
+        if (rec.fallbackEl) rec.fallbackEl.style.display = '';
+        rec.hostEl?.removeAttribute('data-hcx-mounted');
+        mountedMap.delete(rec.hostEl);
+      }
+    });
     activeRecords.clear();
   }
 
@@ -420,13 +786,15 @@ export function createFloorMounter({
     start,
     stop,
     scanNow,
+    scheduleScan,
     applyTheme,
     syncQuickHide,
+    syncModuleSwitches,
     getMountedCount,
     getStats: () => ({
       totalTracked: activeRecords.size,
       aliveIframes: getMountedCount(),
-      maxAlivePanels,
+      maxAlivePanels: getEffectiveMaxAlive(),
     }),
   };
 }

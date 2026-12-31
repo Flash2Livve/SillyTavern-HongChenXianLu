@@ -9,6 +9,12 @@
 import { createHostBridge, EXTENSION_ID } from './bridge.js';
 import { createAssetManager } from './core/assets.js';
 import { createFloorMounter } from './core/floor_mounter.js';
+import {
+  RUNTIME_VERSION,
+  detectRuntimeEnv,
+  normalizeModuleSwitches,
+  createDiagnosticsCenter,
+} from './core/runtime_guard.js';
 import { WenxianYudieUI } from './ui.js';
 
 const RUNTIME_KEY = '__HCX_YUDIE_RUNTIME__';
@@ -18,7 +24,15 @@ const MENU_UNBIND_ID = 'hcx-yudie-ext-unbind-item';
 export class WenxianYudieController {
   constructor({ bridge = null, assets = null, mountRoot = document.body } = {}) {
     this.bridge = bridge || createHostBridge();
-    this.assets = assets || createAssetManager();
+    this.diagnostics = createDiagnosticsCenter();
+    const prefs = this.bridge.readPrefs();
+    this.moduleSwitches = normalizeModuleSwitches(prefs.modules);
+    this.mobileSafeBootOverride =
+      typeof prefs.mobileSafeBoot === 'boolean' ? prefs.mobileSafeBoot : null;
+    this.textOnlyNoImages = Boolean(prefs.textOnlyNoImages);
+
+    this.assets = assets || createAssetManager({ textOnlyNoImages: this.textOnlyNoImages });
+    this.assets.setTextOnlyMode?.(this.textOnlyNoImages);
     this.mountRoot = mountRoot;
     this.ui = null;
     this.floorMounter = null;
@@ -28,6 +42,7 @@ export class WenxianYudieController {
     this.isTargetActive = false;
     this.currentCardInfo = null;
     this.currentChatKey = '';
+    this.lastContextEvalAt = 0;
 
     this.globalEventsRegistered = false;
     this.globalEventCleanups = [];
@@ -50,9 +65,72 @@ export class WenxianYudieController {
     };
   }
 
+  getSafeBootFlags() {
+    const env = detectRuntimeEnv();
+    if (this.mobileSafeBootOverride === true) {
+      return { openingManual: true, sceneManual: true, source: 'manual_on', env };
+    }
+    if (this.mobileSafeBootOverride === false) {
+      return { openingManual: false, sceneManual: false, source: 'manual_off', env };
+    }
+    return {
+      openingManual: env.defaultOpeningSafeBoot,
+      sceneManual: env.defaultSceneSafeBoot,
+      source: 'auto_env',
+      env,
+    };
+  }
+
+  setModuleSwitch(moduleKey, enabled) {
+    if (!Object.prototype.hasOwnProperty.call(this.moduleSwitches, moduleKey)) return;
+    this.moduleSwitches = { ...this.moduleSwitches, [moduleKey]: Boolean(enabled) };
+    this.bridge.writePrefs({ modules: this.moduleSwitches });
+    this.diagnostics.pushEvent('module_switch', `${moduleKey}=${Boolean(enabled)}`);
+    this.floorMounter?.syncModuleSwitches?.();
+    this.ui?.syncModuleSwitches?.(this.moduleSwitches);
+  }
+
+  setMobileSafeBoot(mode) {
+    // mode: true | false | null(auto)
+    this.mobileSafeBootOverride = typeof mode === 'boolean' ? mode : null;
+    this.bridge.writePrefs({ mobileSafeBoot: this.mobileSafeBootOverride });
+    this.diagnostics.pushEvent('safe_boot_toggle', String(this.mobileSafeBootOverride ?? 'auto'));
+    this.floorMounter?.syncModuleSwitches?.();
+  }
+
+  setTextOnlyNoImages(enabled) {
+    this.textOnlyNoImages = Boolean(enabled);
+    this.assets?.setTextOnlyMode?.(this.textOnlyNoImages);
+    this.bridge.writePrefs({ textOnlyNoImages: this.textOnlyNoImages });
+    this.diagnostics.pushEvent('text_only_mode', `textOnlyNoImages=${this.textOnlyNoImages}`);
+    this.floorMounter?.applyTheme?.(this.ui?.theme || 'jade', Boolean(this.ui?.lite), this.textOnlyNoImages);
+    this.ui?.setTextOnlyMode?.(this.textOnlyNoImages);
+  }
+
+  getDiagnostics() {
+    const safeBoot = this.getSafeBootFlags();
+    return this.diagnostics.getSnapshot({
+      assets: this.assets,
+      env: safeBoot.env,
+      switches: this.moduleSwitches,
+      safeBoot: {
+        openingManual: safeBoot.openingManual,
+        sceneManual: safeBoot.sceneManual,
+        source: safeBoot.source,
+      },
+      lite: this.ui ? this.ui.lite : safeBoot.env.defaultLite,
+      textOnly: this.textOnlyNoImages,
+    });
+  }
+
   start() {
     if (this.started || this.disposed) return this;
     this.started = true;
+    const env = detectRuntimeEnv();
+    this.diagnostics.setStage(
+      'boot_start',
+      `iOS=${env.isIOS} Tauri=${env.isTauri} mobile=${env.isTouchMobile} narrow=${env.isNarrowViewport} textOnly=${this.textOnlyNoImages}`
+    );
     this.mountExtensionMenuEntry();
     this.registerGlobalListeners();
     this.evaluateContext('init');
@@ -82,10 +160,21 @@ export class WenxianYudieController {
 
   scheduleLimitedRetry(reason) {
     this.clearRetryTimers();
+    // 首楼未初始化时绝不发起盲目重试循环
+    if (this.ui?.state?.status === 'uninitialized') {
+      this.diagnostics.bump('retryStoppedUninitialized');
+      return;
+    }
+    this.diagnostics.bump('retryScheduled');
     for (const delay of [450, 1300]) {
       const id = setTimeout(() => {
         this.retryTimers.delete(id);
         if (!this.isTargetActive || this.disposed) return;
+        if (this.ui?.state?.status === 'uninitialized') {
+          this.clearRetryTimers();
+          this.diagnostics.bump('retryStoppedUninitialized');
+          return;
+        }
         this.refreshState(`${reason}:retry-${delay}`);
       }, delay);
       this.retryTimers.add(id);
@@ -155,7 +244,10 @@ export class WenxianYudieController {
         boundCount += 1;
       }
     }
-    if (boundCount > 0) this.globalEventsRegistered = true;
+    if (boundCount > 0) {
+      this.globalEventsRegistered = true;
+      this.diagnostics.setStage('listeners_bound', `global=${boundCount}`);
+    }
   }
 
   registerTargetListeners() {
@@ -383,6 +475,7 @@ export class WenxianYudieController {
   evaluateContext(reason = 'check') {
     if (this.disposed) return;
     if (!this.globalEventsRegistered) this.registerGlobalListeners();
+    this.diagnostics.bump('contextEvaluations');
 
     const info = this.bridge.identifyCurrentCard();
     const token = this.bridge.captureToken();
@@ -395,7 +488,13 @@ export class WenxianYudieController {
       return;
     }
 
+    const now = Date.now();
     const chatChanged = nextChatKey !== this.currentChatKey;
+    // 同一聊天刚评估过时，跳过宿主连续触发的重复 context_switch（如 chatLoaded + character_page_loaded）
+    if (!chatChanged && this.isTargetActive && reason === 'context_switch' && now - this.lastContextEvalAt < 240) {
+      return;
+    }
+    this.lastContextEvalAt = now;
     this.currentChatKey = nextChatKey;
 
     if (!this.isTargetActive) {
@@ -424,9 +523,13 @@ export class WenxianYudieController {
     this.floorMounter = createFloorMounter({
       bridge: this.bridge,
       assets: this.assets,
+      diagnostics: this.diagnostics,
       getTheme: () => this.ui?.theme || 'jade',
       getLite: () => Boolean(this.ui?.lite),
+      getTextOnly: () => Boolean(this.textOnlyNoImages),
       getQuickHideScenes: () => Boolean(this.ui?.quickHideScenes),
+      getModuleSwitches: () => this.moduleSwitches,
+      getSafeBootFlags: () => this.getSafeBootFlags(),
       onOpenDrawer: (tab) => this.ui?.open(tab),
       onStateMutated: (res) => {
         if (res?.latest) this.ui?.setReadResult(res.latest);
@@ -446,17 +549,30 @@ export class WenxianYudieController {
     this.currentCardInfo = cardInfo;
     this.isTargetActive = true;
     this.metrics.activations += 1;
+    const safeBoot = this.getSafeBootFlags();
+    this.diagnostics.setStage(
+      safeBoot.openingManual ? 'safe_boot_active' : 'desktop_active',
+      `mode=${cardInfo.mode} writable=${Boolean(cardInfo.writable)} openingSafe=${safeBoot.openingManual} sceneSafe=${safeBoot.sceneManual}`
+    );
 
     if (!this.ui) {
       this.ui = new WenxianYudieUI({
         bridge: this.bridge,
         assets: this.assets,
+        diagnostics: this.diagnostics,
         mountRoot: this.mountRoot,
+        getModuleSwitches: () => this.moduleSwitches,
+        getSafeBootFlags: () => this.getSafeBootFlags(),
+        getTextOnlyMode: () => this.textOnlyNoImages,
+        getDiagnosticsSnapshot: () => this.getDiagnostics(),
+        onToggleModule: (k, v) => this.setModuleSwitch(k, v),
+        onToggleSafeBoot: (v) => this.setMobileSafeBoot(v),
+        onToggleTextOnly: (v) => this.setTextOnlyNoImages(v),
         onRequestRefresh: (why) => this.refreshState(why),
         onUnbindManual: () => this.handleUnbindManual(),
-        onThemeOrLiteChange: (theme, lite) => this.floorMounter?.applyTheme(theme, lite),
+        onThemeOrLiteChange: (theme, lite) => this.floorMounter?.applyTheme(theme, lite, this.textOnlyNoImages),
         onQuickHideChange: () => this.floorMounter?.syncQuickHide(),
-        onStateMutated: () => this.floorMounter?.scanNow(),
+        onStateMutated: () => this.floorMounter?.scheduleScan?.(120),
       });
       this.ui.mount();
     }
@@ -491,6 +607,10 @@ export class WenxianYudieController {
     const res = await this.bridge.readLatestState();
     if (this.disposed || !this.isTargetActive) return null;
     if (!res || res.stale || res.status === 'discarded') return res;
+    if (res.status === 'uninitialized') {
+      this.clearRetryTimers();
+      this.diagnostics.bump('uninitializedHits');
+    }
     this.ui?.setReadResult(res);
     return res;
   }
@@ -546,8 +666,9 @@ export function bootWenxianYudie(options = {}) {
   if (hostWin) {
     hostWin[RUNTIME_KEY] = {
       id: EXTENSION_ID,
-      version: '2.0.9',
+      version: RUNTIME_VERSION,
       controller,
+      getDiagnostics: () => controller.getDiagnostics(),
       dispose: () => disposeWenxianYudie(),
     };
   }

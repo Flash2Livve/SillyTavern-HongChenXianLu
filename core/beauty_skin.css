@@ -498,15 +498,113 @@ html[data-hcx-mode="drawer"] #hsHead .hs-chip {
 }
 
 .hs-book .hs-book-scrim small {
-  display: block !important;
-  margin-top: 2px !important;
-  font-size: 11px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  margin-top: 3px !important;
+  font-size: 10.5px !important;
   color: var(--c-accent, #8ae6da) !important;
-  opacity: 0.95 !important;
+  opacity: 0.96 !important;
   white-space: nowrap !important;
   overflow: hidden !important;
-  text-overflow: ellipsis !important;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88) !important;
+}
+
+.hs-book .hs-book-scrim .hcx-title-txt {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+/* 动态修仙境界玉签（随 NPC 突破进阶实时变色与升级） */
+.hcx-realm-pill {
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 1px 5px !important;
+  border-radius: 999px !important;
+  font-size: 9.5px !important;
+  line-height: 1.25 !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  color: #f3ecd9 !important;
+  background: rgba(18, 30, 34, 0.78) !important;
+  border: 1px solid rgba(226, 198, 134, 0.45) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.42) !important;
+}
+
+/* Tier 1: 金丹 — 青玉金边 */
+[data-tier="1"] .hcx-realm-pill {
+  color: #d6fff4 !important;
+  background: linear-gradient(135deg, rgba(18, 64, 60, 0.9), rgba(10, 34, 34, 0.92)) !important;
+  border-color: rgba(126, 232, 206, 0.62) !important;
+}
+
+/* Tier 2: 元婴 — 琥珀鎏金 */
+[data-tier="2"] .hcx-realm-pill {
+  color: #fff3cf !important;
+  background: linear-gradient(135deg, rgba(106, 72, 22, 0.92), rgba(46, 30, 12, 0.94)) !important;
+  border-color: rgba(250, 214, 128, 0.78) !important;
+  box-shadow: 0 0 8px rgba(244, 198, 102, 0.28) !important;
+}
+.hs-book[data-tier="2"],
+.holo[data-tier="2"] {
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.52),
+    0 0 16px rgba(245, 206, 122, 0.22),
+    inset 0 0 0 1px rgba(255, 240, 196, 0.34) !important;
+}
+
+/* Tier 3: 化神 / 炼虚 — 绯霞紫金 */
+[data-tier="3"] .hcx-realm-pill {
+  color: #ffe8f6 !important;
+  background: linear-gradient(135deg, rgba(122, 34, 98, 0.94), rgba(56, 18, 62, 0.95)) !important;
+  border-color: rgba(255, 182, 226, 0.85) !important;
+  box-shadow: 0 0 10px rgba(226, 120, 212, 0.42) !important;
+}
+.hs-book[data-tier="3"],
+.holo[data-tier="3"] {
+  border-color: rgba(255, 216, 148, 0.9) !important;
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.56),
+    0 0 22px rgba(214, 120, 230, 0.34),
+    inset 0 0 0 1px rgba(255, 232, 250, 0.42) !important;
+}
+.hs-book[data-tier="3"] .hcx-bk-frame {
+  border-color: rgba(255, 210, 146, 0.62) !important;
+}
+
+/* Tier 4: 合体 / 大乘 / 渡劫 / 飞升 — 至尊煌金圣晕 */
+@keyframes hcxTier4Aura {
+  0%, 100% {
+    box-shadow:
+      0 14px 34px rgba(0, 0, 0, 0.58),
+      0 0 20px rgba(255, 214, 118, 0.42),
+      inset 0 0 0 1px rgba(255, 248, 214, 0.58);
+  }
+  50% {
+    box-shadow:
+      0 14px 36px rgba(0, 0, 0, 0.6),
+      0 0 30px rgba(255, 228, 146, 0.68),
+      inset 0 0 0 1.5px rgba(255, 252, 232, 0.78);
+  }
+}
+[data-tier="4"] .hcx-realm-pill {
+  color: #361d04 !important;
+  background: linear-gradient(135deg, #fff4c6, #f4c45c 52%, #ffd982) !important;
+  border-color: #fff7dc !important;
+  text-shadow: none !important;
+  box-shadow: 0 0 12px rgba(255, 214, 116, 0.62) !important;
+}
+.hs-book[data-tier="4"],
+.holo[data-tier="4"] {
+  border-color: #ffe59c !important;
+  animation: hcxTier4Aura 3.4s ease-in-out infinite !important;
+}
+.hs-book[data-tier="4"] .hcx-bk-frame {
+  border-color: rgba(255, 234, 166, 0.85) !important;
 }
 
 .hs-book .hs-book-scrim em {

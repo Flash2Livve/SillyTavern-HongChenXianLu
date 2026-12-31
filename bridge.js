@@ -493,6 +493,56 @@ export function createHostBridge(customHost = null) {
   const writeQueues = new Map(); // branchKey -> Promise
   const inFlightWriteSigs = new Set(); // 正在执行中的操作签名，防双击/并发重复扣费
   const recentWriteHistory = new Map(); // sig -> { at, floorIndex, swipeId } 防短窗重复点击
+  const floorUiCacheMap = new Map(); // charKey::chatId::floor::swipe -> __hcx_ui_cache
+
+  function rememberUiCache(charKey, chatId, floorIdx, swipeId, uiCache) {
+    if (!charKey || !chatId || !Number.isInteger(Number(floorIdx))) return;
+    const k = `${charKey}::${chatId}::${Number(floorIdx)}::${Number(swipeId ?? 0)}`;
+    if (uiCache && typeof uiCache === 'object') {
+      floorUiCacheMap.set(k, safeClone(uiCache));
+    } else {
+      floorUiCacheMap.delete(k);
+    }
+  }
+
+  function readFloorUiCache(floorIdx) {
+    const ctx = getStContext();
+    const tk = captureToken(ctx);
+    const f = Number(floorIdx);
+    if (!ctx || !tk.charKey || !tk.chatId || !Number.isInteger(f) || f < 0) return null;
+    const mes = Array.isArray(ctx.chat) ? ctx.chat[f] : null;
+    if (!mes || mes.is_system) return null;
+    const sw = Number(mes.swipe_id ?? 0);
+    if (Array.isArray(mes.variables)) {
+      const slot = mes.variables[sw];
+      if (slot && typeof slot === 'object' && slot.__hcx_ui_cache && typeof slot.__hcx_ui_cache === 'object') {
+        rememberUiCache(tk.charKey, tk.chatId, f, sw, slot.__hcx_ui_cache);
+        return safeClone(slot.__hcx_ui_cache);
+      }
+    }
+    const k = `${tk.charKey}::${tk.chatId}::${f}::${sw}`;
+    return floorUiCacheMap.has(k) ? safeClone(floorUiCacheMap.get(k)) : null;
+  }
+
+  async function prewarmAncestorUiCache(token, fromFloor, th, mvu, chat) {
+    if (!token?.charKey || !token?.chatId || !Number.isInteger(fromFloor) || fromFloor <= 0) return;
+    const minF = Math.max(0, fromFloor - 12);
+    for (let f = fromFloor - 1; f >= minF; f--) {
+      const mes = chat[f];
+      if (!mes || mes.is_system || (mes.is_user && f !== 0)) continue;
+      const sw = Number(mes.swipe_id ?? 0);
+      try {
+        const probed = await probeMessageStatData(f, mes, th, mvu);
+        const cache = probed?.rootVars?.__hcx_ui_cache;
+        if (cache && typeof cache === 'object') {
+          rememberUiCache(token.charKey, token.chatId, f, sw, cache);
+          break;
+        } else {
+          rememberUiCache(token.charKey, token.chatId, f, sw, null);
+        }
+      } catch {}
+    }
+  }
 
   const blobUrls = new Map();
   let cachedBankCharKey = '';
@@ -675,6 +725,7 @@ export function createHostBridge(customHost = null) {
     resendingInFlight = false;
     sendingTextInFlight = null;
     recentWriteHistory.clear();
+    floorUiCacheMap.clear();
     emitPendingResend();
   }
 
@@ -1093,6 +1144,16 @@ export function createHostBridge(customHost = null) {
         };
       }
 
+      const foundUiCache =
+        found.rootVars && typeof found.rootVars.__hcx_ui_cache === 'object' && found.rootVars.__hcx_ui_cache
+          ? safeClone(found.rootVars.__hcx_ui_cache)
+          : null;
+      rememberUiCache(tokenBefore.charKey, tokenBefore.chatId, foundFloor, foundSwipe, foundUiCache);
+      if (!foundUiCache && foundFloor > 0 && !isFallbackFloor) {
+        // 若 MVU 延续到新楼层只拷贝了 stat_data 未复制根级 __hcx_ui_cache，自动预热最近祖先楼层的前端缓存
+        await prewarmAncestorUiCache(tokenBefore, foundFloor, th, mvu, chat);
+      }
+
       if (isFallbackFloor) {
         lastConfirmed = null;
         return {
@@ -1102,16 +1163,34 @@ export function createHostBridge(customHost = null) {
           token: tokenBefore,
           view,
           rawStatData: safeClone(found.statData),
+          rawUiCache: foundUiCache,
           message: `等待本轮更新：当前楼层 #${latestAiFloor}（分支 #${latestAiSwipe}）尚未写入变量，下方暂示更早楼层 #${foundFloor} 的历史数据以供对照，并非当前回复的最终结果。`,
         };
       }
 
+      const nonSystemCount = chat.filter((m) => m && !m.is_system).length;
+      const explicitInitFlag = found.statData?.主角?.开局已完成;
+      const hostUserName = String(ctxBefore?.name1 ?? '').trim();
+      const rawDaoName = String(found.statData?.主角?.道号 ?? '').trim();
+      const hasTalentArr = Array.isArray(found.statData?.主角?.先天禀赋) && found.statData.主角.先天禀赋.length > 0;
+      const hasStayPartner = Boolean(String(found.statData?.洞府?.主殿留宿 ?? '').trim());
+      const hasLedger = Array.isArray(found.statData?.近期流水) && found.statData.近期流水.length > 0;
+      const noPeopleAtAll = view.counts.companions === 0 && view.counts.acquaintances === 0;
+
       const isPlaceholderZero =
         foundFloor === 0 &&
-        chat.filter((m) => m && !m.is_system).length <= 1 &&
-        view.player.daoName === '{{user}}' &&
-        view.counts.companions === 0 &&
-        view.counts.acquaintances === 0;
+        nonSystemCount <= 1 &&
+        (explicitInitFlag === true
+          ? false
+          : explicitInitFlag === false
+            ? noPeopleAtAll
+            : noPeopleAtAll &&
+              !hasStayPartner &&
+              !hasLedger &&
+              (rawDaoName === '{{user}}' ||
+                rawDaoName === '' ||
+                (Boolean(hostUserName) && rawDaoName === hostUserName) ||
+                !hasTalentArr));
 
       if (isPlaceholderZero) {
         lastConfirmed = null;
@@ -1121,6 +1200,7 @@ export function createHostBridge(customHost = null) {
           seq,
           token: tokenBefore,
           rawStatData: safeClone(found.statData),
+          rawUiCache: foundUiCache,
           floorIndex: 0,
           message:
             '检测到刚进入开局首楼，尚未完成「开局问仙卷」初始化。请在首楼开局面板确认启程后再刷新玉牒。',
@@ -1134,6 +1214,7 @@ export function createHostBridge(customHost = null) {
         swipeId: foundSwipe,
         view,
         rawStatData: safeClone(found.statData),
+        rawUiCache: foundUiCache,
       };
 
       return {
@@ -1143,6 +1224,7 @@ export function createHostBridge(customHost = null) {
         token: tokenBefore,
         view,
         rawStatData: safeClone(found.statData),
+        rawUiCache: foundUiCache,
         floorIndex: foundFloor,
         source: found.source,
       };
@@ -1161,6 +1243,57 @@ export function createHostBridge(customHost = null) {
         message: `读取存档失败：${err?.message || String(err)}`,
       };
     }
+  }
+
+  /**
+   * 历史楼层定点只读探测（供内嵌历史正文面板读取所属楼层及当前激活分支的历史存档，绝不越界读取未来楼层）
+   */
+  async function readFloorState(targetFloor) {
+    const ctx = getStContext();
+    const token = captureToken(ctx);
+    const f = Number(targetFloor);
+    if (!ctx || !Array.isArray(ctx.chat) || !Number.isInteger(f) || f < 0 || f >= ctx.chat.length) {
+      return { status: 'missing', floorIndex: f, swipeId: 0, rawStatData: null, rawUiCache: null };
+    }
+    const th = getTavernHelper();
+    const mvu = getMvuApi();
+    for (let idx = f; idx >= 0; idx--) {
+      const mes = ctx.chat[idx];
+      if (!mes || mes.is_system) continue;
+      if (mes.is_user && idx !== 0) continue;
+      const probed = await probeMessageStatData(idx, mes, th, mvu);
+      if (probed && probed.kind === 'complete') {
+        const sw = Number(mes.swipe_id ?? 0);
+        const uiCache =
+          probed.rootVars && typeof probed.rootVars.__hcx_ui_cache === 'object' && probed.rootVars.__hcx_ui_cache
+            ? safeClone(probed.rootVars.__hcx_ui_cache)
+            : null;
+        if (uiCache) rememberUiCache(token.charKey, token.chatId, idx, sw, uiCache);
+        return {
+          status: 'ready',
+          floorIndex: idx,
+          requestedFloor: f,
+          swipeId: sw,
+          rawStatData: safeClone(probed.statData),
+          rawUiCache: uiCache,
+          source: probed.source,
+          token,
+        };
+      }
+      if (idx === f && probed && probed.kind === 'incomplete') {
+        return {
+          status: 'incomplete',
+          floorIndex: idx,
+          requestedFloor: f,
+          swipeId: Number(mes.swipe_id ?? 0),
+          rawStatData: safeClone(probed.statData),
+          rawUiCache: null,
+          source: probed.source,
+          token,
+        };
+      }
+    }
+    return { status: 'missing', floorIndex: f, swipeId: Number(ctx.chat[f]?.swipe_id ?? 0), rawStatData: null, rawUiCache: null, token };
   }
 
   /**
@@ -1275,6 +1408,7 @@ export function createHostBridge(customHost = null) {
 
         const scope = { type: 'message', message_id: targetFloor };
         let writtenStatData = null;
+        let writtenUiCache = undefined;
 
         await th.updateVariablesWith((rootVars) => {
           const recheck = captureToken();
@@ -1292,12 +1426,28 @@ export function createHostBridge(customHost = null) {
           }
           const draft = safeClone(curStat);
           const ret = mutator(draft, baseRoot);
+          if (ret && typeof ret === 'object' && ret.__hcx_root_patch === true) {
+            writtenStatData = ret.stat_data && typeof ret.stat_data === 'object' ? ret.stat_data : draft;
+            writtenUiCache = ret.__hcx_ui_cache;
+            const nextRoot = {
+              ...baseRoot,
+              stat_data: writtenStatData,
+            };
+            if (writtenUiCache !== undefined) {
+              nextRoot.__hcx_ui_cache = writtenUiCache;
+            }
+            return nextRoot;
+          }
           writtenStatData = ret && typeof ret === 'object' ? ret : draft;
           return {
             ...baseRoot,
             stat_data: writtenStatData,
           };
         }, scope);
+
+        if (writtenUiCache !== undefined) {
+          rememberUiCache(tokenNow.charKey, tokenNow.chatId, targetFloor, tokenNow.swipeId, writtenUiCache);
+        }
 
         if (dedupeMs > 0) {
           recentWriteHistory.set(dedupeSig, {
@@ -1523,6 +1673,8 @@ export function createHostBridge(customHost = null) {
     resetChatCache,
     setGenerating,
     readLatestState,
+    readFloorState,
+    readFloorUiCache,
     executeSerializedWrite,
     executeSend,
     resendPending,

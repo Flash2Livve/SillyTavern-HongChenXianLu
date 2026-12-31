@@ -546,7 +546,7 @@ export function bootWenxianYudie(options = {}) {
   if (hostWin) {
     hostWin[RUNTIME_KEY] = {
       id: EXTENSION_ID,
-      version: '2.0.8',
+      version: '2.0.9',
       controller,
       dispose: () => disposeWenxianYudie(),
     };

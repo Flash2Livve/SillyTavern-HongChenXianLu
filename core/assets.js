@@ -18,8 +18,9 @@ const SECT_COLORS = [
 
 const FALLBACK_CACHE = new Map();
 
-// 已上线的红颜专属本地 WebP 立绘清单（存放于 assets/portraits/<id>.webp，按需加载；未在清单内的角色自动回退宗门立绘）
+// 全 54 位红颜专属本地 WebP 立绘清单（存放于 assets/portraits/<id>.webp，按需加载；缺图时自动回退宗门立绘）
 export const STAR_PORTRAIT_IDS = [
+  // 太虚仙门 (11)
   'star_liuyifei',
   'star_liushishi',
   'star_gaoyuanyuan',
@@ -31,16 +32,54 @@ export const STAR_PORTRAIT_IDS = [
   'star_yoona',
   'star_irene',
   'star_jisoo',
+  // 青丘万妖 (12)
   'star_yangmi',
   'star_dilireba',
   'star_gulinazha',
   'star_tongliya',
+  'star_tianxiwei',
   'star_jujingyi',
   'star_yangchaoyue',
   'star_bailu',
   'star_zhaoqing',
   'star_yuqi',
   'star_shuhua',
+  'star_nayeon',
+  // 九幽魔域 (10)
+  'star_fanbingbing',
+  'star_zhaoliying',
+  'star_zhangyuqi',
+  'star_liuyan',
+  'star_nini',
+  'star_zhongchuxi',
+  'star_zhouye',
+  'star_karina',
+  'star_jennie',
+  'star_hyuna',
+  // 蓬莱天音 (10)
+  'star_tangyan',
+  'star_wonyoung',
+  'star_yujin',
+  'star_winter',
+  'star_ningyizhuo',
+  'star_iu',
+  'star_tzuyu',
+  'star_sullyoon',
+  'star_yangying',
+  'star_kongxueer',
+  // 大周仙朝 (8)
+  'star_liutao',
+  'star_qinlan',
+  'star_jiangshuying',
+  'star_guanxiaotong',
+  'star_sunqian',
+  'star_jinchen',
+  'star_wangyuwen',
+  'star_liuhaocun',
+  // 东瀛蓬莱 (3)
+  'star_sana',
+  'star_mina',
+  'star_momo',
 ];
 const STAR_PORTRAIT_SET = new Set(STAR_PORTRAIT_IDS);
 

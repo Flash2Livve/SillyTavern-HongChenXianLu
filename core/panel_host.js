@@ -74,8 +74,11 @@ export async function mountPanelHost({
   const [bundle, beautyCss] = await Promise.all([loadPanelBundle(panelKey), loadBeautyCss()]);
   if (staleNow()) return null;
 
-  // 同步抓取一份最新权威存档快照（用于兼容原 1.2.1 同步 getVariables 调用）
-  let cachedRead = await bridge.readLatestState();
+  // 区分实时终端（读取最新有效存档）与历史正文面板（读取所属楼层及分支的历史存档）
+  const isInlineFixedFloor = mode === 'inline' && floorIndex !== null && floorIndex !== undefined;
+  let cachedRead = isInlineFixedFloor && typeof bridge.readFloorState === 'function'
+    ? await bridge.readFloorState(Number(floorIndex))
+    : await bridge.readLatestState();
   if (staleNow()) return null;
 
   const snapshotBinding = (readRes = cachedRead) => {
@@ -146,6 +149,7 @@ export async function mountPanelHost({
       }
       return `${sw}:h:${h.toString(36)}:${txt.length}`;
     },
+    getFloorUiCache: (idx) => (typeof bridge.readFloorUiCache === 'function' ? bridge.readFloorUiCache(idx) : null),
     getInitialTab: () => (Number.isInteger(initialTab) && initialTab >= 0 ? initialTab : null),
     notifyTabChanged: (tabIdx) => {
       if (typeof onTabChanged === 'function') onTabChanged(tabIdx);
@@ -157,8 +161,12 @@ export async function mountPanelHost({
     },
     getSyncVariables: () => {
       let sdObj = null;
+      let uiCacheObj = null;
       if (cachedRead?.rawStatData) {
         sdObj = JSON.parse(JSON.stringify(cachedRead.rawStatData));
+        if (cachedRead.rawUiCache && typeof cachedRead.rawUiCache === 'object') {
+          uiCacheObj = JSON.parse(JSON.stringify(cachedRead.rawUiCache));
+        }
       } else {
         const ctx = bridge.getStContext();
         const idx = resolveFloor();
@@ -168,12 +176,21 @@ export async function mountPanelHost({
           if (slot?.stat_data && typeof slot.stat_data === 'object') {
             sdObj = JSON.parse(JSON.stringify(slot.stat_data));
           }
+          if (slot?.__hcx_ui_cache && typeof slot.__hcx_ui_cache === 'object') {
+            uiCacheObj = JSON.parse(JSON.stringify(slot.__hcx_ui_cache));
+          }
         }
+      }
+      if (!uiCacheObj && typeof bridge.readFloorUiCache === 'function') {
+        const hit = bridge.readFloorUiCache(resolveFloor());
+        if (hit && typeof hit === 'object') uiCacheObj = hit;
       }
       if (sdObj) {
         if (!sdObj.点将台) sdObj.点将台 = { 当前卡池: 'xianmen', 已抽次数: 0, 保底计数: 0 };
         if (!sdObj.计数) sdObj.计数 = { 结契道侣: 0, 双修渡劫: 0, 洞府奇遇: 0 };
-        return { stat_data: sdObj };
+        const res = { stat_data: sdObj };
+        if (uiCacheObj) res.__hcx_ui_cache = uiCacheObj;
+        return res;
       }
       return {};
     },
@@ -197,6 +214,13 @@ export async function mountPanelHost({
       const res = await bridge.executeSerializedWrite(
         (draft, rootVars) => {
           const out = fn({ ...rootVars, stat_data: draft });
+          if (out && typeof out === 'object' && Object.prototype.hasOwnProperty.call(out, '__hcx_ui_cache')) {
+            return {
+              __hcx_root_patch: true,
+              stat_data: out.stat_data || draft,
+              __hcx_ui_cache: out.__hcx_ui_cache,
+            };
+          }
           return out?.stat_data || draft;
         },
         {
@@ -449,7 +473,11 @@ export async function mountPanelHost({
 
   async function refresh(prefetchedRead = null) {
     if (destroyed) return;
-    if (prefetchedRead && !prefetchedRead.stale && prefetchedRead.status !== 'discarded') {
+    if (isInlineFixedFloor && typeof bridge.readFloorState === 'function') {
+      const floorRead = await bridge.readFloorState(Number(floorIndex));
+      if (destroyed) return;
+      if (floorRead && floorRead.rawStatData) cachedRead = floorRead;
+    } else if (prefetchedRead && !prefetchedRead.stale && prefetchedRead.status !== 'discarded') {
       cachedRead = prefetchedRead;
     } else {
       const fresh = await bridge.readLatestState();

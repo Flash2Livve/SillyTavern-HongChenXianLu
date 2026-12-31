@@ -18,6 +18,32 @@ const SECT_COLORS = [
 
 const FALLBACK_CACHE = new Map();
 
+// 已上线的红颜专属本地 WebP 立绘清单（存放于 assets/portraits/<id>.webp，按需加载；未在清单内的角色自动回退宗门立绘）
+export const STAR_PORTRAIT_IDS = [
+  'star_liuyifei',
+  'star_liushishi',
+  'star_gaoyuanyuan',
+  'star_chenduling',
+  'star_zhangjingyi',
+  'star_wangchuran',
+  'star_liyitong',
+  'star_maoxiaotong',
+  'star_yoona',
+  'star_irene',
+  'star_jisoo',
+  'star_yangmi',
+  'star_dilireba',
+  'star_gulinazha',
+  'star_tongliya',
+  'star_jujingyi',
+  'star_yangchaoyue',
+  'star_bailu',
+  'star_zhaoqing',
+  'star_yuqi',
+  'star_shuhua',
+];
+const STAR_PORTRAIT_SET = new Set(STAR_PORTRAIT_IDS);
+
 export function makeSvgPlaceholder(label = '问仙', bg = '#15343b', fg = '#e6bd6b') {
   const key = `${label}|${bg}|${fg}`;
   if (FALLBACK_CACHE.has(key)) return FALLBACK_CACHE.get(key);
@@ -63,6 +89,14 @@ export function createAssetManager({ baseUrl = null, disableAssets = false } = {
       }
     })();
 
+  const portraitsBase = (() => {
+    try {
+      return new URL('../assets/portraits/', import.meta.url).href;
+    } catch {
+      return './assets/portraits/';
+    }
+  })();
+
   const requestedUrls = new Set();
   const tempObjectUrls = new Set();
   let forceMissing = Boolean(disableAssets);
@@ -77,8 +111,16 @@ export function createAssetManager({ baseUrl = null, disableAssets = false } = {
     return url;
   }
 
+  function resolveStarPortrait(personId) {
+    const id = String(personId || '').trim();
+    if (forceMissing || !id || !STAR_PORTRAIT_SET.has(id)) return null;
+    const url = `${portraitsBase}${id}.webp`;
+    requestedUrls.add(url);
+    return url;
+  }
+
   /**
-   * 为面板构造惰性 ART 代理对象：只有真正访问某个 key 时才生成相对路径 URL，绝不启动预加载全部 58 张图
+   * 为面板构造惰性 ART 代理对象：只有真正访问某个 key 时才生成相对路径 URL，绝不启动预加载全部图库
    */
   function createArtProxy(artMap = {}) {
     const proxy = {};
@@ -87,6 +129,14 @@ export function createAssetManager({ baseUrl = null, disableAssets = false } = {
         enumerable: true,
         configurable: true,
         get: () => resolveFileUrl(fileName, key),
+      });
+    }
+    for (const starId of STAR_PORTRAIT_IDS) {
+      if (starId in proxy) continue;
+      Object.defineProperty(proxy, starId, {
+        enumerable: true,
+        configurable: true,
+        get: () => resolveStarPortrait(starId),
       });
     }
     return proxy;
@@ -122,7 +172,9 @@ export function createAssetManager({ baseUrl = null, disableAssets = false } = {
 
   return {
     webpBase,
+    portraitsBase,
     resolveFileUrl,
+    resolveStarPortrait,
     createArtProxy,
     getSectFallback,
     makeSvgPlaceholder,

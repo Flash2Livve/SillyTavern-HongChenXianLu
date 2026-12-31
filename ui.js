@@ -1363,7 +1363,9 @@ export class WenxianYudieUI {
 
     listEl.innerHTML = filtered
       .map((item) => {
-        const port = this.bridge.resolvePortrait(item.id, item.faction);
+        const basePort = this.bridge.resolvePortrait(item.id, item.faction);
+        const starUrl = this.assets?.resolveStarPortrait?.(item.id);
+        const port = starUrl ? { ...basePort, src: starUrl, fallback: basePort.src } : basePort;
         const presenceCls = item.isPresent ? 'is-jade' : '';
         const bondPreview = item.bond ? item.bond : '暂无前尘羁绊';
         const favorPct = item.favor === null ? 0 : clamp(item.favor, 0, 100);
@@ -1384,7 +1386,9 @@ export class WenxianYudieUI {
   }
 
   renderPersonDetailHtml(person) {
-    const port = this.bridge.resolvePortrait(person.id, person.faction);
+    const basePort = this.bridge.resolvePortrait(person.id, person.faction);
+    const starUrl = this.assets?.resolveStarPortrait?.(person.id);
+    const port = starUrl ? { ...basePort, src: starUrl, fallback: basePort.src } : basePort;
     const presenceCls = person.isPresent ? 'is-jade' : '';
     const favorPct = person.favor === null ? 0 : clamp(person.favor, 0, 100);
     const obeyPct = person.obey === null ? 0 : clamp(person.obey, 0, 100);

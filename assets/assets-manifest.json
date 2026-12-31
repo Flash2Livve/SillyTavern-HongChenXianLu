@@ -1,0 +1,1273 @@
+{
+  "schemaVersion": 1,
+  "sourceCard": {
+    "version": "1.2.1",
+    "bytes": 4614666,
+    "sha256": "dce425095ff175ed68969551e61af68a975b51de76ebbecd08a21c2e379bb581"
+  },
+  "totalReferences": 76,
+  "uniqueFiles": 58,
+  "totalWebpBytes": 2707458,
+  "panelMappings": {
+    "opening": {
+      "p0": "a00_p0.webp",
+      "p1": "a01_p1.webp",
+      "p2": "a02_p2.webp",
+      "p3": "a03_p3.webp",
+      "p4": "a04_p4.webp",
+      "p5": "a05_p5.webp",
+      "shanshui": "a06_shanshui.webp",
+      "xianmen": "a07_xianmen.webp",
+      "floor1": "a08_floor1.webp",
+      "spring": "a09_spring.webp",
+      "dazhou": "a10_dazhou.webp",
+      "reg0": "a11_reg0.webp"
+    },
+    "status": {
+      "all": "a12_all.webp",
+      "p0": "a13_p0.webp",
+      "p1": "a14_p1.webp",
+      "p2": "a15_p2.webp",
+      "p3": "a16_p3.webp",
+      "p4": "a17_p4.webp",
+      "p5": "a18_p5.webp",
+      "shanshui": "a19_shanshui.webp",
+      "xianmen": "a20_xianmen.webp",
+      "yaomo": "a21_yaomo.webp"
+    },
+    "map": {
+      "bamboo": "a22_bamboo.webp",
+      "dazhou": "a23_dazhou.webp",
+      "dongying": "a24_dongying.webp",
+      "dusk": "a25_dusk.webp",
+      "floor1": "a26_floor1.webp",
+      "floor2": "a27_floor2.webp",
+      "floor3": "a28_floor3.webp",
+      "fox": "a29_fox.webp",
+      "homeNight": "a30_homeNight.webp",
+      "jiuyou": "a31_jiuyou.webp",
+      "day": "a32_day.webp",
+      "home": "a33_home.webp",
+      "night": "a34_night.webp",
+      "onsen": "a35_onsen.webp",
+      "p0": "a36_p0.webp",
+      "p1": "a37_p1.webp",
+      "p2": "a38_p2.webp",
+      "p3": "a39_p3.webp",
+      "p4": "a40_p4.webp",
+      "p5": "a41_p5.webp",
+      "palace": "a42_palace.webp",
+      "pavilion": "a43_pavilion.webp",
+      "penglai": "a44_penglai.webp",
+      "qingqiu": "a45_qingqiu.webp",
+      "reg0": "a46_reg0.webp",
+      "reg1": "a47_reg1.webp",
+      "reg2": "a48_reg2.webp",
+      "reg3": "a49_reg3.webp",
+      "reg4": "a50_reg4.webp",
+      "reg5": "a51_reg5.webp",
+      "spring": "a52_spring.webp",
+      "stage": "a53_stage.webp",
+      "sword": "a54_sword.webp",
+      "taixu": "a55_taixu.webp",
+      "throne": "a56_throne.webp",
+      "valley": "a57_valley.webp"
+    },
+    "mirror": {
+      "p0": "a13_p0.webp",
+      "p1": "a14_p1.webp",
+      "p2": "a15_p2.webp",
+      "p3": "a16_p3.webp",
+      "p4": "a17_p4.webp",
+      "p5": "a18_p5.webp"
+    },
+    "break": {
+      "p0": "a13_p0.webp",
+      "p1": "a14_p1.webp",
+      "p2": "a15_p2.webp",
+      "p3": "a16_p3.webp",
+      "p4": "a17_p4.webp",
+      "p5": "a18_p5.webp"
+    },
+    "trib": {
+      "p0": "a13_p0.webp",
+      "p1": "a14_p1.webp",
+      "p2": "a15_p2.webp",
+      "p3": "a16_p3.webp",
+      "p4": "a17_p4.webp",
+      "p5": "a18_p5.webp"
+    }
+  },
+  "files": [
+    {
+      "file": "a00_p0.webp",
+      "sha256": "b1ebcc163e79ee3e9132a188de8e4f8e3c0cf1517a290bb5319da5c6dfc39e31",
+      "bytes": 87256,
+      "base64Offset": 10,
+      "base64Length": 116344,
+      "sharedSectArt": true,
+      "note": "太虚仙门（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "p0",
+          "start": 10,
+          "len": 116344
+        }
+      ]
+    },
+    {
+      "file": "a01_p1.webp",
+      "sha256": "8dc1b97dcc1dd835046924083e4c08e6e8c3da65226832685f23cf2950e0d6ec",
+      "bytes": 96038,
+      "base64Offset": 116354,
+      "base64Length": 128052,
+      "sharedSectArt": true,
+      "note": "青丘万妖（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "p1",
+          "start": 116354,
+          "len": 128052
+        }
+      ]
+    },
+    {
+      "file": "a02_p2.webp",
+      "sha256": "c4212d51c8f6013ec6524ad950b980c4e0b4add245e9e4cb8a6b35c8e83bfe4f",
+      "bytes": 101952,
+      "base64Offset": 244406,
+      "base64Length": 135936,
+      "sharedSectArt": true,
+      "note": "九幽魔域（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "p2",
+          "start": 244406,
+          "len": 135936
+        }
+      ]
+    },
+    {
+      "file": "a03_p3.webp",
+      "sha256": "a8a3d696b5d8f5ed8a0a0b1a1631bfeed7b2d15f0bbcb30bc0f8eff20007486e",
+      "bytes": 90678,
+      "base64Offset": 380342,
+      "base64Length": 120904,
+      "sharedSectArt": true,
+      "note": "蓬莱天音（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "p3",
+          "start": 380342,
+          "len": 120904
+        }
+      ]
+    },
+    {
+      "file": "a04_p4.webp",
+      "sha256": "601655f126c52c4d3fd5e6de8ab1f7fc8895ca1e3f34bc4f9a8be739b431cc76",
+      "bytes": 102878,
+      "base64Offset": 501246,
+      "base64Length": 137172,
+      "sharedSectArt": true,
+      "note": "大周仙朝（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "p4",
+          "start": 501246,
+          "len": 137172
+        }
+      ]
+    },
+    {
+      "file": "a05_p5.webp",
+      "sha256": "35e72647bfc9924b47874f6e3a5a8962482040cfe0ef33bdd3c5c18853b74905",
+      "bytes": 97028,
+      "base64Offset": 638418,
+      "base64Length": 129372,
+      "sharedSectArt": true,
+      "note": "东瀛蓬莱（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "p5",
+          "start": 638418,
+          "len": 129372
+        }
+      ]
+    },
+    {
+      "file": "a06_shanshui.webp",
+      "sha256": "c56f3b053dcedd0e1ec46f8b5a258f17f95b27c70df28cc1cc36afebc8ce4b60",
+      "bytes": 84674,
+      "base64Offset": 767790,
+      "base64Length": 112900,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (shanshui)",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "shanshui",
+          "start": 767790,
+          "len": 112900
+        }
+      ]
+    },
+    {
+      "file": "a07_xianmen.webp",
+      "sha256": "8aa739de42d0e0a80227245a576340e1e6d7c6902ac8608271cb0b39e6a94cd0",
+      "bytes": 122260,
+      "base64Offset": 880690,
+      "base64Length": 163016,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (xianmen)",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "xianmen",
+          "start": 880690,
+          "len": 163016
+        }
+      ]
+    },
+    {
+      "file": "a08_floor1.webp",
+      "sha256": "098f0c9e132531e1df9e3df3d94cb9385aa5d9e66dcf54d4b58efc012676232a",
+      "bytes": 163390,
+      "base64Offset": 1043706,
+      "base64Length": 217856,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (floor1)",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "floor1",
+          "start": 1043706,
+          "len": 217856
+        }
+      ]
+    },
+    {
+      "file": "a09_spring.webp",
+      "sha256": "7c183bf153c44d600b3541ad8ff7e4483c22efa38ab5e68a08c2506dfb6bc3e2",
+      "bytes": 160050,
+      "base64Offset": 1261562,
+      "base64Length": 213400,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (spring)",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "spring",
+          "start": 1261562,
+          "len": 213400
+        }
+      ]
+    },
+    {
+      "file": "a10_dazhou.webp",
+      "sha256": "ccc47b422981d6f7b5bac02e65a45e072176bc7b5dc485bdaf828558654893ca",
+      "bytes": 258632,
+      "base64Offset": 1474962,
+      "base64Length": 344844,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (dazhou)",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "dazhou",
+          "start": 1474962,
+          "len": 344844
+        }
+      ]
+    },
+    {
+      "file": "a11_reg0.webp",
+      "sha256": "b412fa2b2531685cd675928f234c8964fc3a1a7722675f68620be5d8439a90c8",
+      "bytes": 237886,
+      "base64Offset": 1819806,
+      "base64Length": 317184,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (reg0)",
+      "referencedBy": [
+        {
+          "caller": "hc-opening-ui",
+          "panelKey": "opening",
+          "artKey": "reg0",
+          "start": 1819806,
+          "len": 317184
+        }
+      ]
+    },
+    {
+      "file": "a12_all.webp",
+      "sha256": "4f4a4c940fd10fc0a37934359e38840010b2ce12291841d178a731e013d2e987",
+      "bytes": 16650,
+      "base64Offset": 2136990,
+      "base64Length": 22200,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (all)",
+      "referencedBy": [
+        {
+          "caller": "hc-status-gacha-ui",
+          "panelKey": "status",
+          "artKey": "all",
+          "start": 2136990,
+          "len": 22200
+        }
+      ]
+    },
+    {
+      "file": "a13_p0.webp",
+      "sha256": "df3231e2876fffe481bc4e0aef35beb9b88329486dc69e2f1f94f3e8f4ab84ce",
+      "bytes": 28080,
+      "base64Offset": 2159190,
+      "base64Length": 37440,
+      "sharedSectArt": true,
+      "note": "太虚仙门（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-status-gacha-ui",
+          "panelKey": "status",
+          "artKey": "p0",
+          "start": 2159190,
+          "len": 37440
+        },
+        {
+          "caller": "hc-mirror",
+          "panelKey": "mirror",
+          "artKey": "p0",
+          "start": 2159190,
+          "len": 37440
+        },
+        {
+          "caller": "hc-break",
+          "panelKey": "break",
+          "artKey": "p0",
+          "start": 2159190,
+          "len": 37440
+        },
+        {
+          "caller": "hc-trib",
+          "panelKey": "trib",
+          "artKey": "p0",
+          "start": 2159190,
+          "len": 37440
+        }
+      ]
+    },
+    {
+      "file": "a14_p1.webp",
+      "sha256": "e3e3b7881692b8f724a33474deff049bb673d3b16785d66f26e755ced025b717",
+      "bytes": 31272,
+      "base64Offset": 2196630,
+      "base64Length": 41696,
+      "sharedSectArt": true,
+      "note": "青丘万妖（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-status-gacha-ui",
+          "panelKey": "status",
+          "artKey": "p1",
+          "start": 2196630,
+          "len": 41696
+        },
+        {
+          "caller": "hc-mirror",
+          "panelKey": "mirror",
+          "artKey": "p1",
+          "start": 2196630,
+          "len": 41696
+        },
+        {
+          "caller": "hc-break",
+          "panelKey": "break",
+          "artKey": "p1",
+          "start": 2196630,
+          "len": 41696
+        },
+        {
+          "caller": "hc-trib",
+          "panelKey": "trib",
+          "artKey": "p1",
+          "start": 2196630,
+          "len": 41696
+        }
+      ]
+    },
+    {
+      "file": "a15_p2.webp",
+      "sha256": "07d9cb81cbeca9a5c3f0f69a92864b4caa43c0aa9af360d9577fdf7a6b514194",
+      "bytes": 35664,
+      "base64Offset": 2238326,
+      "base64Length": 47552,
+      "sharedSectArt": true,
+      "note": "九幽魔域（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-status-gacha-ui",
+          "panelKey": "status",
+          "artKey": "p2",
+          "start": 2238326,
+          "len": 47552
+        },
+        {
+          "caller": "hc-mirror",
+          "panelKey": "mirror",
+          "artKey": "p2",
+          "start": 2238326,
+          "len": 47552
+        },
+        {
+          "caller": "hc-break",
+          "panelKey": "break",
+          "artKey": "p2",
+          "start": 2238326,
+          "len": 47552
+        },
+        {
+          "caller": "hc-trib",
+          "panelKey": "trib",
+          "artKey": "p2",
+          "start": 2238326,
+          "len": 47552
+        }
+      ]
+    },
+    {
+      "file": "a16_p3.webp",
+      "sha256": "a17e6595a5a87e4c59f612094e6d03fc95d5f398e9ae11762c1244090f168c8e",
+      "bytes": 30036,
+      "base64Offset": 2285878,
+      "base64Length": 40048,
+      "sharedSectArt": true,
+      "note": "蓬莱天音（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-status-gacha-ui",
+          "panelKey": "status",
+          "artKey": "p3",
+          "start": 2285878,
+          "len": 40048
+        },
+        {
+          "caller": "hc-mirror",
+          "panelKey": "mirror",
+          "artKey": "p3",
+          "start": 2285878,
+          "len": 40048
+        },
+        {
+          "caller": "hc-break",
+          "panelKey": "break",
+          "artKey": "p3",
+          "start": 2285878,
+          "len": 40048
+        },
+        {
+          "caller": "hc-trib",
+          "panelKey": "trib",
+          "artKey": "p3",
+          "start": 2285878,
+          "len": 40048
+        }
+      ]
+    },
+    {
+      "file": "a17_p4.webp",
+      "sha256": "7325b635e9bdf2c430623d46aebcf3dac93dac1c555f0e50387167b45099f0c6",
+      "bytes": 34672,
+      "base64Offset": 2325926,
+      "base64Length": 46232,
+      "sharedSectArt": true,
+      "note": "大周仙朝（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-status-gacha-ui",
+          "panelKey": "status",
+          "artKey": "p4",
+          "start": 2325926,
+          "len": 46232
+        },
+        {
+          "caller": "hc-mirror",
+          "panelKey": "mirror",
+          "artKey": "p4",
+          "start": 2325926,
+          "len": 46232
+        },
+        {
+          "caller": "hc-break",
+          "panelKey": "break",
+          "artKey": "p4",
+          "start": 2325926,
+          "len": 46232
+        },
+        {
+          "caller": "hc-trib",
+          "panelKey": "trib",
+          "artKey": "p4",
+          "start": 2325926,
+          "len": 46232
+        }
+      ]
+    },
+    {
+      "file": "a18_p5.webp",
+      "sha256": "86878bf7e0f69cd5e608c9f51c13d43b7d654a4000948f603b03b20fb009608c",
+      "bytes": 33612,
+      "base64Offset": 2372158,
+      "base64Length": 44816,
+      "sharedSectArt": true,
+      "note": "东瀛蓬莱（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-status-gacha-ui",
+          "panelKey": "status",
+          "artKey": "p5",
+          "start": 2372158,
+          "len": 44816
+        },
+        {
+          "caller": "hc-mirror",
+          "panelKey": "mirror",
+          "artKey": "p5",
+          "start": 2372158,
+          "len": 44816
+        },
+        {
+          "caller": "hc-break",
+          "panelKey": "break",
+          "artKey": "p5",
+          "start": 2372158,
+          "len": 44816
+        },
+        {
+          "caller": "hc-trib",
+          "panelKey": "trib",
+          "artKey": "p5",
+          "start": 2372158,
+          "len": 44816
+        }
+      ]
+    },
+    {
+      "file": "a19_shanshui.webp",
+      "sha256": "572fa95f95fc870e763c71c65ed7d1483070bff8de007862beec356d2c1e26cd",
+      "bytes": 12858,
+      "base64Offset": 2416974,
+      "base64Length": 17144,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (shanshui)",
+      "referencedBy": [
+        {
+          "caller": "hc-status-gacha-ui",
+          "panelKey": "status",
+          "artKey": "shanshui",
+          "start": 2416974,
+          "len": 17144
+        }
+      ]
+    },
+    {
+      "file": "a20_xianmen.webp",
+      "sha256": "8b875b26bab9e8407de2f7dbe10cb903d780a1e5f60db0e9597132fca7ad0dfb",
+      "bytes": 14990,
+      "base64Offset": 2434118,
+      "base64Length": 19988,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (xianmen)",
+      "referencedBy": [
+        {
+          "caller": "hc-status-gacha-ui",
+          "panelKey": "status",
+          "artKey": "xianmen",
+          "start": 2434118,
+          "len": 19988
+        }
+      ]
+    },
+    {
+      "file": "a21_yaomo.webp",
+      "sha256": "d675a83756d038917987d15fb772fa5f76e9d93475b93cefc1408c21ea1bfcf2",
+      "bytes": 14038,
+      "base64Offset": 2454106,
+      "base64Length": 18720,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (yaomo)",
+      "referencedBy": [
+        {
+          "caller": "hc-status-gacha-ui",
+          "panelKey": "status",
+          "artKey": "yaomo",
+          "start": 2454106,
+          "len": 18720
+        }
+      ]
+    },
+    {
+      "file": "a22_bamboo.webp",
+      "sha256": "92a46ce3b23b3f19e2fdcc18012fb8d84b91e3094a93ff464bc1baede2be4f9f",
+      "bytes": 24946,
+      "base64Offset": 2472826,
+      "base64Length": 33264,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (bamboo)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "bamboo",
+          "start": 2472826,
+          "len": 33264
+        }
+      ]
+    },
+    {
+      "file": "a23_dazhou.webp",
+      "sha256": "3f84a6b8f6c89b5fe739ef494b778ce4a0dca2b717363d4ab653d31a94e47961",
+      "bytes": 36754,
+      "base64Offset": 2506090,
+      "base64Length": 49008,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (dazhou)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "dazhou",
+          "start": 2506090,
+          "len": 49008
+        }
+      ]
+    },
+    {
+      "file": "a24_dongying.webp",
+      "sha256": "d245193337d92136f68fcc0ba299c6909582f4908dc9523c67e8ad1e2e279a57",
+      "bytes": 38746,
+      "base64Offset": 2555098,
+      "base64Length": 51664,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (dongying)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "dongying",
+          "start": 2555098,
+          "len": 51664
+        }
+      ]
+    },
+    {
+      "file": "a25_dusk.webp",
+      "sha256": "835fe816cf6db19ca83870bf5722a982937a7e28438c959e34e238a9680a90e7",
+      "bytes": 11854,
+      "base64Offset": 2606762,
+      "base64Length": 15808,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (dusk)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "dusk",
+          "start": 2606762,
+          "len": 15808
+        }
+      ]
+    },
+    {
+      "file": "a26_floor1.webp",
+      "sha256": "9adaa8721c6b6c122577eddd29716127b2816fa831133fcca4709d566e589abe",
+      "bytes": 21932,
+      "base64Offset": 2622570,
+      "base64Length": 29244,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (floor1)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "floor1",
+          "start": 2622570,
+          "len": 29244
+        }
+      ]
+    },
+    {
+      "file": "a27_floor2.webp",
+      "sha256": "da4a0493861de0bf96a01acb2bfcf3755fff8d043aa303babcc2ce3a62b6a91b",
+      "bytes": 21000,
+      "base64Offset": 2651814,
+      "base64Length": 28000,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (floor2)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "floor2",
+          "start": 2651814,
+          "len": 28000
+        }
+      ]
+    },
+    {
+      "file": "a28_floor3.webp",
+      "sha256": "25723af71b47da65b34830968cf14e5e5122680b342c0a28c514e6a9c0dc74d5",
+      "bytes": 22694,
+      "base64Offset": 2679814,
+      "base64Length": 30260,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (floor3)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "floor3",
+          "start": 2679814,
+          "len": 30260
+        }
+      ]
+    },
+    {
+      "file": "a29_fox.webp",
+      "sha256": "ec95296938e5df0b7a43b7f89b56811ea4efdefd053e035ececedad108336b96",
+      "bytes": 22978,
+      "base64Offset": 2710074,
+      "base64Length": 30640,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (fox)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "fox",
+          "start": 2710074,
+          "len": 30640
+        }
+      ]
+    },
+    {
+      "file": "a30_homeNight.webp",
+      "sha256": "4279475bbf828ec66f96df0aafb00557af0ad5ccaf0fd79c633360f9560f9b0a",
+      "bytes": 25656,
+      "base64Offset": 2740714,
+      "base64Length": 34208,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (homeNight)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "homeNight",
+          "start": 2740714,
+          "len": 34208
+        }
+      ]
+    },
+    {
+      "file": "a31_jiuyou.webp",
+      "sha256": "5990a2cc85a386ccd15ddd008d4daf3561cf032fcef9b1fea3d9f9d98c4f91d5",
+      "bytes": 29562,
+      "base64Offset": 2774922,
+      "base64Length": 39416,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (jiuyou)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "jiuyou",
+          "start": 2774922,
+          "len": 39416
+        }
+      ]
+    },
+    {
+      "file": "a32_day.webp",
+      "sha256": "0960c0484b62d924b70401f1f6f6f08997747fc4fe0d80f0ba6bbd63f9900a0a",
+      "bytes": 15230,
+      "base64Offset": 2814338,
+      "base64Length": 20308,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (day)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "day",
+          "start": 2814338,
+          "len": 20308
+        }
+      ]
+    },
+    {
+      "file": "a33_home.webp",
+      "sha256": "d2bf136b0cbdb54796654b718383e55f0b6ea25b544c472207006ca0e4ba1f6b",
+      "bytes": 21154,
+      "base64Offset": 2834646,
+      "base64Length": 28208,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (home)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "home",
+          "start": 2834646,
+          "len": 28208
+        }
+      ]
+    },
+    {
+      "file": "a34_night.webp",
+      "sha256": "29830317413565f535d6e9c1530a0634e07bc657b60c2ebe60a552f41cd37e8d",
+      "bytes": 5714,
+      "base64Offset": 2862854,
+      "base64Length": 7620,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (night)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "night",
+          "start": 2862854,
+          "len": 7620
+        }
+      ]
+    },
+    {
+      "file": "a35_onsen.webp",
+      "sha256": "db84da5f26c43eda51574b9a434e3b39e9ec118086993cead6c9195e63eb7eec",
+      "bytes": 27208,
+      "base64Offset": 2870474,
+      "base64Length": 36280,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (onsen)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "onsen",
+          "start": 2870474,
+          "len": 36280
+        }
+      ]
+    },
+    {
+      "file": "a36_p0.webp",
+      "sha256": "602ebdb2cd78bfd6060f4e36becbd0eb4e82b13f92448e315787bb2c03ba0955",
+      "bytes": 5600,
+      "base64Offset": 2906754,
+      "base64Length": 7468,
+      "sharedSectArt": true,
+      "note": "太虚仙门（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "p0",
+          "start": 2906754,
+          "len": 7468
+        }
+      ]
+    },
+    {
+      "file": "a37_p1.webp",
+      "sha256": "fca9ef98ededb05e3ba538563b4fac5ad527accb5ca89d670a562eccd0d4a8eb",
+      "bytes": 6422,
+      "base64Offset": 2914222,
+      "base64Length": 8564,
+      "sharedSectArt": true,
+      "note": "青丘万妖（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "p1",
+          "start": 2914222,
+          "len": 8564
+        }
+      ]
+    },
+    {
+      "file": "a38_p2.webp",
+      "sha256": "234bacab0fd51c58d5bb627815a7c9958b98f0b2b16de473cd236bfe14b62542",
+      "bytes": 7302,
+      "base64Offset": 2922786,
+      "base64Length": 9736,
+      "sharedSectArt": true,
+      "note": "九幽魔域（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "p2",
+          "start": 2922786,
+          "len": 9736
+        }
+      ]
+    },
+    {
+      "file": "a39_p3.webp",
+      "sha256": "7a17320967e0f22be0f2cd7839e5d4a11ff88c02a0cf8bc56c5aeff5c8f7265b",
+      "bytes": 5994,
+      "base64Offset": 2932522,
+      "base64Length": 7992,
+      "sharedSectArt": true,
+      "note": "蓬莱天音（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "p3",
+          "start": 2932522,
+          "len": 7992
+        }
+      ]
+    },
+    {
+      "file": "a40_p4.webp",
+      "sha256": "6241cdaa4a3ed40f480c5a4051ba3fe4af7f2ac5e3aa4d90eeb30e7d5e5e4855",
+      "bytes": 6846,
+      "base64Offset": 2940514,
+      "base64Length": 9128,
+      "sharedSectArt": true,
+      "note": "大周仙朝（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "p4",
+          "start": 2940514,
+          "len": 9128
+        }
+      ]
+    },
+    {
+      "file": "a41_p5.webp",
+      "sha256": "a69143216c13fac821ed337002d0edf100eac5863ec9e10bb4060087428441ee",
+      "bytes": 6928,
+      "base64Offset": 2949642,
+      "base64Length": 9240,
+      "sharedSectArt": true,
+      "note": "东瀛蓬莱（势力共用图，非单人独立肖像）",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "p5",
+          "start": 2949642,
+          "len": 9240
+        }
+      ]
+    },
+    {
+      "file": "a42_palace.webp",
+      "sha256": "3cdc025ec80db0ba64c30906fa6d71030ec4ae42ab91043eaffc85c80e12532a",
+      "bytes": 23240,
+      "base64Offset": 2958882,
+      "base64Length": 30988,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (palace)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "palace",
+          "start": 2958882,
+          "len": 30988
+        }
+      ]
+    },
+    {
+      "file": "a43_pavilion.webp",
+      "sha256": "3d76946ef26f740c8acd7552ca5c23eb7c0d2fee699f5c85feb28b95470fee1f",
+      "bytes": 26718,
+      "base64Offset": 2989870,
+      "base64Length": 35624,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (pavilion)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "pavilion",
+          "start": 2989870,
+          "len": 35624
+        }
+      ]
+    },
+    {
+      "file": "a44_penglai.webp",
+      "sha256": "2c797c37b4e60986d6b5e58fa3cc09d4031b1304e837028646dd35396280d7f8",
+      "bytes": 35270,
+      "base64Offset": 3025494,
+      "base64Length": 47028,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (penglai)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "penglai",
+          "start": 3025494,
+          "len": 47028
+        }
+      ]
+    },
+    {
+      "file": "a45_qingqiu.webp",
+      "sha256": "f557560f028790b8c1f92ee6d2fa9d795cbd8cf6148ea0ede40094d11002aede",
+      "bytes": 38894,
+      "base64Offset": 3072522,
+      "base64Length": 51860,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (qingqiu)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "qingqiu",
+          "start": 3072522,
+          "len": 51860
+        }
+      ]
+    },
+    {
+      "file": "a46_reg0.webp",
+      "sha256": "e4206b34e07dc32f3d6ae0be95d37f9aa831cdcb3721a8269fd7346226461578",
+      "bytes": 35028,
+      "base64Offset": 3124382,
+      "base64Length": 46704,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (reg0)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "reg0",
+          "start": 3124382,
+          "len": 46704
+        }
+      ]
+    },
+    {
+      "file": "a47_reg1.webp",
+      "sha256": "35c085839925e98ad299f6cad58883d0ee2499557867678fa218d8215b37f4ef",
+      "bytes": 36564,
+      "base64Offset": 3171086,
+      "base64Length": 48752,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (reg1)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "reg1",
+          "start": 3171086,
+          "len": 48752
+        }
+      ]
+    },
+    {
+      "file": "a48_reg2.webp",
+      "sha256": "87604d7888c686e47636bf6cd0eb5f86a452803dffe42999c9ae54efe7196b5b",
+      "bytes": 35168,
+      "base64Offset": 3219838,
+      "base64Length": 46892,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (reg2)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "reg2",
+          "start": 3219838,
+          "len": 46892
+        }
+      ]
+    },
+    {
+      "file": "a49_reg3.webp",
+      "sha256": "70c25bef04812a973ac8a7370f463cdb8a20861a548bb8cc00f9bc75a248665d",
+      "bytes": 28140,
+      "base64Offset": 3266730,
+      "base64Length": 37520,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (reg3)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "reg3",
+          "start": 3266730,
+          "len": 37520
+        }
+      ]
+    },
+    {
+      "file": "a50_reg4.webp",
+      "sha256": "6c09677379c5ccad2eba0b2b0d592b5784c56d329dcbae63eb7d092986eb6d5f",
+      "bytes": 35544,
+      "base64Offset": 3304250,
+      "base64Length": 47392,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (reg4)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "reg4",
+          "start": 3304250,
+          "len": 47392
+        }
+      ]
+    },
+    {
+      "file": "a51_reg5.webp",
+      "sha256": "67fb9b6b36d964d30d8731004e00c77059d77484ed4588abea2ab5593f9109dd",
+      "bytes": 35016,
+      "base64Offset": 3351642,
+      "base64Length": 46688,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (reg5)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "reg5",
+          "start": 3351642,
+          "len": 46688
+        }
+      ]
+    },
+    {
+      "file": "a52_spring.webp",
+      "sha256": "a4485dd93ab617e06c4861d7ed16a4ff2194bd6bd06280e3b3467c71a54ff929",
+      "bytes": 20168,
+      "base64Offset": 3398330,
+      "base64Length": 26892,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (spring)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "spring",
+          "start": 3398330,
+          "len": 26892
+        }
+      ]
+    },
+    {
+      "file": "a53_stage.webp",
+      "sha256": "c951d4ace04a808b952a69523b9a3ba326718c637ea0598af90ca5b209c88ae3",
+      "bytes": 24200,
+      "base64Offset": 3425222,
+      "base64Length": 32268,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (stage)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "stage",
+          "start": 3425222,
+          "len": 32268
+        }
+      ]
+    },
+    {
+      "file": "a54_sword.webp",
+      "sha256": "aba1e319be53733c283d3615804611111f9c7f46691d400e91794d1593a121ae",
+      "bytes": 23348,
+      "base64Offset": 3457490,
+      "base64Length": 31132,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (sword)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "sword",
+          "start": 3457490,
+          "len": 31132
+        }
+      ]
+    },
+    {
+      "file": "a55_taixu.webp",
+      "sha256": "e6532cdad6da6f810ca6c2be37155bab39f5036e438baeaa33ebe40340ccf683",
+      "bytes": 34246,
+      "base64Offset": 3488622,
+      "base64Length": 45664,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (taixu)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "taixu",
+          "start": 3488622,
+          "len": 45664
+        }
+      ]
+    },
+    {
+      "file": "a56_throne.webp",
+      "sha256": "b25aa386ad1c851892f0410e5c15454d2ebda75b8a1bc341503c0ac4697f1d1b",
+      "bytes": 24766,
+      "base64Offset": 3534286,
+      "base64Length": 33024,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (throne)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "throne",
+          "start": 3534286,
+          "len": 33024
+        }
+      ]
+    },
+    {
+      "file": "a57_valley.webp",
+      "sha256": "c6610f1f1ef39d1ae3047b67032cf6fbb509af240c8e0838235b3f79fdd7a341",
+      "bytes": 32034,
+      "base64Offset": 3567310,
+      "base64Length": 42712,
+      "sharedSectArt": false,
+      "note": "场景/舆图/卡池本地图 (valley)",
+      "referencedBy": [
+        {
+          "caller": "hc-map",
+          "panelKey": "map",
+          "artKey": "valley",
+          "start": 3567310,
+          "len": 42712
+        }
+      ]
+    }
+  ]
+}

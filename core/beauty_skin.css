@@ -1,0 +1,199 @@
+/* 《问仙玉牒》v2.0.1 · 深度融合一体化美化覆层（消除双层标题/重复按钮，强化青玉与宣纸古风层次） */
+
+/* 青玉：深青玉底 + 清透层次，减少纯黑大块和重复套框 */
+html:not(.light) {
+  --bg: #08161b !important;
+  --surface: #0b1c23 !important;
+  --surface2: #112831 !important;
+  --glass: rgba(11, 28, 35, 0.88) !important;
+  --gold: #e6be6c !important;
+  --shine: #fff1c2 !important;
+  --jade: #38dec9 !important;
+  --ink: #f4eee1 !important;
+  --dim: #a9bdb8 !important;
+  --line: rgba(230, 190, 108, 0.28) !important;
+}
+
+/* 宣纸：暖白宋纸 + 深墨正文 + 朱砂点缀 */
+html.light {
+  --bg: #f1e9d8 !important;
+  --surface: #faf5ea !important;
+  --surface2: #eee5d3 !important;
+  --glass: rgba(250, 245, 234, 0.94) !important;
+  --gold: #94631e !important;
+  --shine: #5c3a0b !important;
+  --jade: #1b786a !important;
+  --ink: #221c16 !important;
+  --dim: #675d4c !important;
+  --line: rgba(148, 99, 30, 0.28) !important;
+}
+
+body {
+  background: transparent !important;
+  color: var(--ink) !important;
+  overflow-x: hidden !important;
+}
+
+/* ========== 一体化无套壳融合（仅在玉牒抽屉内生效，使用 data-hcx-mode 避免被原面板 skin() 重写 className 覆盖） ========== */
+html[data-hcx-mode="drawer"] body {
+  padding: 0 !important;
+}
+
+html[data-hcx-mode="drawer"] #root {
+  max-width: none !important;
+  margin: 0 !important;
+}
+
+html[data-hcx-mode="drawer"] .hs-shell {
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: var(--surface) !important;
+}
+
+/* 彻底消除内部重复的“红尘问仙录”大标题与重复的快关/全效/青玉/窄屏/收起按钮，保留山水画卷与速览玉简条 */
+html[data-hcx-mode="drawer"] #hsHead .hs-head-top,
+html[data-hcx-mode="drawer"] .hs-foot,
+html[data-hcx-mode="drawer"] .strip[data-act="fold"],
+html[data-hcx-mode="drawer"] [data-act="skin"],
+html[data-hcx-mode="drawer"] [data-act="power"] {
+  display: none !important;
+}
+
+html[data-hcx-mode="drawer"] #hsHead {
+  min-height: 0 !important;
+  padding: 10px 10px 9px !important;
+  border-bottom: 1px solid var(--line) !important;
+}
+
+html[data-hcx-mode="drawer"] #hsHead .hs-head-inner {
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+html[data-hcx-mode="drawer"] #hsHead .hs-meta-row {
+  gap: 6px !important;
+  margin: 0 !important;
+}
+
+html[data-hcx-mode="drawer"] #hsHead .hs-chip {
+  min-height: 30px !important;
+  padding: 3px 9px !important;
+  font-size: 12px !important;
+  border-radius: 999px !important;
+  backdrop-filter: blur(4px);
+}
+
+/* ========== 分场景视觉美化（命卷 / 名册 / 寻芳阁 / 洞府产业 / 舆图） ========== */
+.hs-tabs {
+  background: var(--surface2) !important;
+  border-bottom: 1px solid var(--line) !important;
+}
+
+.hs-tab {
+  min-height: 44px !important;
+  font-family: "Songti SC", "Noto Serif SC", serif !important;
+  letter-spacing: 0.04em !important;
+}
+
+.hs-card,
+.panel,
+.stage,
+.hall-card,
+.pool-card {
+  border-radius: 10px !important;
+}
+
+/* 名册立绘卡增强清晰度与层次 */
+.hs-book,
+.girl-card,
+.roster-card {
+  border-radius: 10px !important;
+  overflow: hidden !important;
+  border: 1px solid var(--line) !important;
+}
+
+/* 寻芳阁卡池突出成本与保底高亮 */
+.pool-card {
+  border: 1.5px solid var(--line) !important;
+}
+
+.pool-card.sel {
+  border-color: var(--gold) !important;
+  box-shadow: 0 0 0 1px var(--gold) !important;
+}
+
+/* 触控热区 >= 44px（手机单手友好） */
+button,
+.hs-tab,
+.sub-tab,
+[role="button"] {
+  min-height: 44px;
+}
+
+.hs-tal-pill,
+.dorm-mini-mv,
+.jade-mini,
+.hs-chip {
+  min-height: 32px;
+}
+
+/* 弹窗严格视口居中且内容可滚到底 */
+dialog[open] {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+  max-width: min(94vw, 720px) !important;
+  max-height: min(86dvh, 90vh) !important;
+  overflow-y: auto !important;
+  border-radius: 12px !important;
+  border: 1.5px solid var(--gold) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+}
+
+/* 省电与减少动态：关闭粒子画布、大面积模糊与动画 */
+html.lite #dust,
+html.lite canvas.dust {
+  display: none !important;
+}
+
+html.lite *,
+html.lite *::before,
+html.lite *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #dust,
+  canvas.dust {
+    display: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 窄屏与大字号防横向溢出 */
+@media (max-width: 480px) {
+  .hs-grid-4,
+  .kpi-grid,
+  .ach-grid,
+  .book-grid {
+    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)) !important;
+  }
+  .hs-hero-row {
+    flex-wrap: wrap !important;
+  }
+}

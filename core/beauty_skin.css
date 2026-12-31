@@ -104,13 +104,446 @@ html[data-hcx-mode="drawer"] #hsHead .hs-chip {
   border-radius: 10px !important;
 }
 
-/* 名册立绘卡增强清晰度与层次 */
-.hs-book,
-.girl-card,
-.roster-card {
+/* ========== 顶级国风仙侠卡牌卡面美学（开局问仙卷 + 红尘名册 + 万象图鉴 + 详档卡统一升级） ========== */
+
+/* 六大势力专属卡面玉韵色调 */
+[data-sect="0"] { --c-accent: #7ce8db; --c-gold: #f1cf84; --c-deep: rgba(6, 28, 34, 0.94); --c-seal: linear-gradient(180deg, rgba(16, 68, 76, 0.92), rgba(7, 30, 36, 0.96)); --c-glow: rgba(124, 232, 219, 0.28); }
+[data-sect="1"] { --c-accent: #ff9eb5; --c-gold: #f6cf86; --c-deep: rgba(34, 10, 20, 0.94); --c-seal: linear-gradient(180deg, rgba(126, 28, 56, 0.92), rgba(56, 11, 25, 0.96)); --c-glow: rgba(255, 148, 178, 0.3); }
+[data-sect="2"] { --c-accent: #d7a8ff; --c-gold: #efc778; --c-deep: rgba(22, 10, 34, 0.94); --c-seal: linear-gradient(180deg, rgba(78, 28, 112, 0.92), rgba(34, 11, 52, 0.96)); --c-glow: rgba(206, 148, 255, 0.28); }
+[data-sect="3"] { --c-accent: #8ad2ff; --c-gold: #f2d48f; --c-deep: rgba(8, 26, 44, 0.94); --c-seal: linear-gradient(180deg, rgba(20, 68, 112, 0.92), rgba(9, 30, 54, 0.96)); --c-glow: rgba(138, 210, 255, 0.28); }
+[data-sect="4"] { --c-accent: #ffd984; --c-gold: #f8da8c; --c-deep: rgba(28, 18, 6, 0.94); --c-seal: linear-gradient(180deg, rgba(122, 82, 20, 0.92), rgba(52, 33, 7, 0.96)); --c-glow: rgba(255, 214, 122, 0.3); }
+[data-sect="5"] { --c-accent: #ffb6c8; --c-gold: #f6d18c; --c-deep: rgba(32, 12, 20, 0.94); --c-seal: linear-gradient(180deg, rgba(122, 36, 66, 0.92), rgba(54, 14, 29, 0.96)); --c-glow: rgba(255, 174, 198, 0.28); }
+
+/* 1. 开局问仙卷 · 珍藏实体鎏金卡面（彻底消除破线框与黑泥遮罩） */
+.portrait {
+  padding: 3px !important;
+  border-radius: 14px !important;
+  background: linear-gradient(145deg, #fff3c9 0%, #c89444 24%, #6a4217 50%, #ecc572 78%, #8f5c20 100%) !important;
+  box-shadow:
+    0 20px 44px rgba(3, 12, 14, 0.72),
+    0 0 0 1px rgba(255, 238, 188, 0.45),
+    0 0 26px var(--c-glow, rgba(230, 190, 108, 0.22)) !important;
+  overflow: hidden !important;
+}
+
+.portrait img {
+  border-radius: 11px !important;
+  object-position: center 14% !important;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.portrait.middle:hover img {
+  transform: scale(1.035);
+}
+
+/* 严丝合缝的内嵌细金框 + 极微暗角压边 */
+.portrait .border {
+  position: absolute !important;
+  inset: 8px !important;
+  border: 1px solid rgba(252, 232, 180, 0.46) !important;
+  border-radius: 8px !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(8, 18, 22, 0.48),
+    inset 0 18px 26px rgba(4, 12, 16, 0.24) !important;
+  pointer-events: none !important;
+  z-index: 3 !important;
+}
+
+/* 卡面斜向烫金微光泽 */
+.portrait.middle::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 11px;
+  background: linear-gradient(118deg, transparent 34%, rgba(255, 246, 214, 0.14) 48%, rgba(255, 246, 214, 0.03) 54%, transparent 66%);
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* 四角精致中式云纹金角饰 */
+.hcx-corner-tl,
+.hcx-corner-tr,
+.hcx-corner-bl,
+.hcx-corner-br {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  z-index: 5;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M2 14V3a1 1 0 0 1 1-1h11' stroke='%23ffeab2' stroke-width='2' stroke-linecap='square'/%3E%3Cpath d='M5.5 11V5.5H11' stroke='%23d6a24b' stroke-width='1.1'/%3E%3Crect x='2.5' y='2.5' width='3' height='3' fill='%23fff4cf'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+.hcx-corner-tl { top: 6px; left: 6px; }
+.hcx-corner-tr { top: 6px; right: 6px; transform: scaleX(-1); }
+.hcx-corner-bl { bottom: 6px; left: 6px; transform: scaleY(-1); }
+.hcx-corner-br { bottom: 6px; right: 6px; transform: scale(-1, -1); }
+
+/* 左上角精致竖排势力玉印（不挡人像） */
+.hcx-card-seal {
+  position: absolute;
+  top: 15px;
+  left: 14px;
+  z-index: 6;
+  padding: 5px 4px 6px;
+  border-radius: 5px;
+  background: var(--c-seal, linear-gradient(180deg, rgba(16, 62, 68, 0.92), rgba(7, 28, 34, 0.96)));
+  border: 1px solid rgba(248, 218, 146, 0.72);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.48), inset 0 0 0 1px rgba(255, 245, 214, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.hcx-card-seal i {
+  font-style: normal;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: "Songti SC", "STKaiti", serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #fff3d0;
+  line-height: 1.05;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+.hcx-card-seal::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  transform: rotate(45deg);
+  background: var(--c-accent, #7ce8db);
+  box-shadow: 0 0 6px var(--c-accent, #7ce8db);
+}
+
+/* 右上角品阶境界玉签 */
+.hcx-card-rank {
+  position: absolute;
+  top: 15px;
+  right: 14px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.hcx-card-rank b {
+  display: inline-block;
+  padding: 1px 6px 1px 7px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #fff2c2 0%, #e4ae52 52%, #b07320 100%);
+  color: #1f1203;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 10px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.hcx-card-rank em {
+  font-style: normal;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(6, 18, 22, 0.76);
+  border: 1px solid rgba(246, 214, 140, 0.42);
+  color: #f6e7c3;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  backdrop-filter: blur(4px);
+}
+
+/* 底部雕花鎏金铭牌底座（克制通透，绝不糊黑仙衣） */
+.portrait .legend {
+  position: absolute !important;
+  inset: auto 3px 3px 3px !important;
+  border-radius: 0 0 11px 11px !important;
+  padding: 28px 12px 13px !important;
+  background: linear-gradient(
+    to top,
+    var(--c-deep, rgba(6, 24, 29, 0.95)) 0%,
+    rgba(7, 24, 29, 0.76) 48%,
+    rgba(7, 24, 29, 0.24) 78%,
+    transparent 100%
+  ) !important;
+  z-index: 5 !important;
+  gap: 2px !important;
+}
+
+.hcx-legend-rule {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 78%;
+  margin-bottom: 4px;
+  gap: 7px;
+}
+
+.hcx-legend-rule::before,
+.hcx-legend-rule::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(248, 218, 148, 0.85), transparent);
+}
+
+.hcx-legend-rule i {
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #fff5d6, #e6b45a);
+  box-shadow: 0 0 8px rgba(255, 224, 140, 0.85);
+}
+
+.portrait .legend small {
+  font-family: "Songti SC", "PingFang SC", serif !important;
+  font-size: clamp(11px, 0.95vw, 13px) !important;
+  letter-spacing: 0.08em !important;
+  color: rgba(246, 236, 210, 0.92) !important;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9) !important;
+}
+
+.portrait .legend .hcx-sect-tag {
+  color: var(--c-accent, #7ce8db);
+  font-weight: 600;
+}
+
+.portrait .legend strong {
+  font-family: "Songti SC", "STKaiti", "KaiTi", serif !important;
+  font-size: clamp(22px, 2vw, 30px) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.22em !important;
+  padding-left: 0.22em !important;
+  line-height: 1.18 !important;
+  background: linear-gradient(180deg, #fffef8 0%, #fae0a2 56%, #d29c46 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.92));
+}
+
+/* 2. 红尘名册 & 万象图鉴（.hs-book）同步升级顶级珍藏卡面 */
+.hs-book {
+  position: relative !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  border: 1.5px solid rgba(235, 198, 120, 0.52) !important;
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(8, 18, 22, 0.8),
+    inset 0 0 0 1px rgba(255, 240, 196, 0.16) !important;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.hs-book:hover,
+.hs-book.on {
+  border-color: #f8da8c !important;
+  box-shadow:
+    0 12px 26px rgba(0, 0, 0, 0.58),
+    0 0 0 1px rgba(248, 218, 140, 0.55),
+    0 0 16px var(--c-glow, rgba(230, 190, 108, 0.28)) !important;
+  transform: translateY(-2px);
+}
+
+.hs-book img {
+  object-position: center 14% !important;
+}
+
+/* 名册卡内嵌细金双角框 */
+.hcx-bk-frame {
+  position: absolute;
+  inset: 5px;
+  border-radius: 8px;
+  border: 1px solid rgba(252, 232, 180, 0.28);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hcx-bk-frame::before,
+.hcx-bk-frame::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: rgba(255, 232, 174, 0.78);
+  border-style: solid;
+}
+
+.hcx-bk-frame::before {
+  top: -1px;
+  left: -1px;
+  border-width: 1.5px 0 0 1.5px;
+  border-radius: 6px 0 0 0;
+}
+
+.hcx-bk-frame::after {
+  bottom: -1px;
+  right: -1px;
+  border-width: 0 1.5px 1.5px 0;
+  border-radius: 0 0 6px 0;
+}
+
+/* 左上角：精致青玉呼吸「在场」徽章 或 势力玉印（彻底告别跟右上角红牌打架） */
+.hs-book .g-here {
+  position: absolute !important;
+  top: 8px !important;
+  left: 8px !important;
+  right: auto !important;
+  z-index: 4 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 2px 7px !important;
+  border-radius: 999px !important;
+  background: rgba(7, 30, 32, 0.84) !important;
+  border: 1px solid rgba(72, 235, 208, 0.65) !important;
+  color: #a6fff0 !important;
+  font-style: normal !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45) !important;
+  backdrop-filter: blur(4px);
+}
+
+.hs-book .g-here i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #38f0d3;
+  box-shadow: 0 0 6px #38f0d3;
+}
+
+.hcx-bk-sect {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--c-seal, rgba(10, 34, 40, 0.86));
+  border: 1px solid rgba(246, 214, 140, 0.56);
+  color: #fff2cf;
+  font-family: "Songti SC", serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+/* 右上角：精致竖排玉牌铭签 */
+.hs-book .book-ribbon {
+  position: absolute !important;
+  top: 8px !important;
+  right: 8px !important;
+  z-index: 4 !important;
+  padding: 5px 4px !important;
+  border-radius: 4px !important;
+  background: var(--c-seal, linear-gradient(180deg, rgba(124, 34, 34, 0.92), rgba(62, 14, 18, 0.95))) !important;
+  border: 1px solid rgba(248, 218, 148, 0.65) !important;
+  color: #fff4d6 !important;
+  font-family: "Songti SC", serif !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.1em !important;
+  writing-mode: vertical-rl !important;
+  text-orientation: upright !important;
+  line-height: 1.05 !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5) !important;
+}
+
+/* 名册卡底部通透雕花鎏金铭牌 */
+.hs-book .hs-book-scrim {
+  position: absolute !important;
+  inset: auto 0 0 0 !important;
+  padding: 22px 9px 9px !important;
+  background: linear-gradient(
+    to top,
+    var(--c-deep, rgba(6, 18, 24, 0.95)) 0%,
+    rgba(6, 18, 24, 0.78) 54%,
+    rgba(6, 18, 24, 0.18) 82%,
+    transparent 100%
+  ) !important;
+  text-align: left !important;
+  z-index: 3 !important;
+}
+
+.hcx-scrim-rule {
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin-bottom: 5px;
+  background: linear-gradient(90deg, rgba(248, 218, 148, 0.8), rgba(248, 218, 148, 0.25) 65%, transparent);
+}
+
+.hs-book .hs-book-scrim strong {
+  display: block !important;
+  font-family: "Songti SC", "STKaiti", serif !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+  line-height: 1.15 !important;
+  background: linear-gradient(180deg, #fffdf6 0%, #f6d88f 64%, #cd9642 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.92));
+}
+
+.hs-book .hs-book-scrim small {
+  display: block !important;
+  margin-top: 2px !important;
+  font-size: 11px !important;
+  color: var(--c-accent, #8ae6da) !important;
+  opacity: 0.95 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88) !important;
+}
+
+.hs-book .hs-book-scrim em {
+  display: block !important;
+  margin-top: 3px !important;
+  font-style: normal !important;
+  font-size: 10.5px !important;
+  color: rgba(244, 234, 212, 0.86) !important;
+  letter-spacing: 0.02em !important;
+}
+
+/* 3. 开局步骤三选人小卡 & 详档大立绘同步鎏金升级 */
+.namesGrid button {
   border-radius: 10px !important;
   overflow: hidden !important;
-  border: 1px solid var(--line) !important;
+  border: 1.5px solid rgba(235, 198, 120, 0.45) !important;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.36) !important;
+}
+
+.namesGrid button[aria-pressed="true"] {
+  border-color: #ffe299 !important;
+  box-shadow: 0 0 0 2px rgba(255, 226, 153, 0.38), 0 8px 20px rgba(0, 0, 0, 0.5) !important;
+}
+
+.holo {
+  border-radius: 14px !important;
+  border: 2px solid rgba(245, 210, 134, 0.72) !important;
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(255, 244, 210, 0.3) !important;
+}
+
+.girl-card,
+.roster-card {
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  border: 1.5px solid var(--line) !important;
 }
 
 /* 寻芳阁卡池突出成本与保底高亮 */

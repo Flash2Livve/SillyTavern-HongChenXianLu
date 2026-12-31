@@ -9,7 +9,7 @@
  */
 
 import { mountPanelHost } from './core/panel_host.js';
-import { detectRuntimeEnv } from './core/runtime_guard.js';
+import { detectRuntimeEnv, recordBootTrace } from './core/runtime_guard.js';
 
 function esc(val) {
   return String(val ?? '')
@@ -61,6 +61,8 @@ export class WenxianYudieUI {
     onToggleModule = null,
     onToggleSafeBoot = null,
     onToggleTextOnly = null,
+    onManualScanFloors = null,
+    onClearBootTrace = null,
     onRequestRefresh,
     onUnbindManual,
     onThemeOrLiteChange,
@@ -78,6 +80,8 @@ export class WenxianYudieUI {
     this.onToggleModule = onToggleModule;
     this.onToggleSafeBoot = onToggleSafeBoot;
     this.onToggleTextOnly = onToggleTextOnly;
+    this.onManualScanFloors = onManualScanFloors;
+    this.onClearBootTrace = onClearBootTrace;
     this.onRequestRefresh = onRequestRefresh;
     this.onUnbindManual = onUnbindManual;
     this.onThemeOrLiteChange = onThemeOrLiteChange;
@@ -176,7 +180,7 @@ export class WenxianYudieUI {
     if (this.textOnlyMode) root.setAttribute('data-text-only', '1');
 
     root.innerHTML =
-      `<button type="button" class="hcx-pendant is-hidden" aria-label="打开问仙玉牒" title="点击打开问仙玉牒，拖动可吸附左右边缘">` +
+      `<button type="button" class="hcx-pendant is-hidden" aria-label="打开问仙玉牒" title="点击打开问仙玉牒 v2.0.11，拖动可吸附左右边缘">` +
         `<span class="hcx-pendant-seal" aria-hidden="true">玉</span>` +
         `<span class="hcx-pendant-text">问仙玉牒</span>` +
         `<span class="hcx-pendant-dot" aria-hidden="true"></span>` +
@@ -211,7 +215,7 @@ export class WenxianYudieUI {
         `<div class="hcx-scroll" tabindex="0"></div>` +
         `<footer class="hcx-foot">` +
           `<span class="hcx-foot-status">只读查看 · 改档请用原卡状态栏</span>` +
-          `<span>v2.0.10-ios</span>` +
+          `<span>v2.0.11</span>` +
         `</footer>` +
       `</aside>`;
 
@@ -465,7 +469,8 @@ export class WenxianYudieUI {
       }, 120);
     };
     const onViewportScroll = () => {
-      // iOS 聊天滚动时仅同步 --hcx-vv-top，避免每次滑动触发全页 DOM 障碍物查询与同步回流
+      // 未打开抽屉时不响应滚动，打开时仅同步 --hcx-vv-top，彻底杜绝滑屏回流风暴
+      if (!this.openState) return;
       this.syncViewportMetrics();
     };
     this.addCleanup(window, 'resize', onViewportResize);
@@ -714,12 +719,16 @@ export class WenxianYudieUI {
       this.renderDiagnosticsView();
       return;
     }
-    const targetKey = panelKey === 'map' ? 'map' : 'status';
+    const targetKey = panelKey === 'map' ? 'map' : panelKey === 'opening' ? 'opening' : 'status';
     const switches = this.getModuleSwitches?.() || { opening: true, status: true, map: true, scene: true };
-    if ((targetKey === 'status' && switches.status === false) || (targetKey === 'map' && switches.map === false)) {
+    if (
+      (targetKey === 'status' && switches.status === false) ||
+      (targetKey === 'map' && switches.map === false) ||
+      (targetKey === 'opening' && switches.opening === false)
+    ) {
       this.destroyDrawerHost();
       this.scrollEl.classList.remove('is-host-mode');
-      const label = targetKey === 'map' ? '九州 2.5D 舆图' : '天机状态栏（六页）';
+      const label = targetKey === 'map' ? '九州 2.5D 舆图' : targetKey === 'opening' ? '开局问仙卷' : '天机状态栏（六页）';
       this.scrollEl.innerHTML =
         `<div class="hcx-banner is-warn" role="status" data-hcx-module-disabled="${targetKey}">` +
           `<strong>模块「${label}」当前已关闭</strong>` +
@@ -757,7 +766,9 @@ export class WenxianYudieUI {
     }
 
     this.scrollEl.classList.add('is-host-mode');
-    this.scrollEl.innerHTML = `<div class="hcx-empty">正在按需载入「${targetKey === 'map' ? '九州 2.5D 舆图' : '天机玉牒六大页'}」…</div>`;
+    const loadingTitle =
+      targetKey === 'map' ? '九州 2.5D 舆图' : targetKey === 'opening' ? '四步开局问仙卷' : '天机玉牒六大页';
+    this.scrollEl.innerHTML = `<div class="hcx-empty">正在按需载入「${loadingTitle}」…</div>`;
 
     try {
       const mapPayload =
@@ -910,8 +921,14 @@ export class WenxianYudieUI {
 
   open(preferredCompanionTab = null) {
     if (!this.mounted || !this.active) return;
+    recordBootTrace('drawer_open', String(preferredCompanionTab || this.companionTab));
     if (preferredCompanionTab && this.isCompanionWritable()) {
-      this.companionTab = preferredCompanionTab === 'map' ? 'map' : 'terminal';
+      this.companionTab =
+        preferredCompanionTab === 'map'
+          ? 'map'
+          : preferredCompanionTab === 'opening'
+            ? 'opening'
+            : 'terminal';
     }
     this.openState = true;
     this.rootEl.classList.add('is-open');
@@ -1119,6 +1136,25 @@ export class WenxianYudieUI {
       } catch {
         window.toastr?.info?.('请从下方诊断记录中查看详情');
       }
+      return;
+    }
+    if (act === 'open-opening-drawer') {
+      this.diagOpen = false;
+      this.companionTab = 'opening';
+      this.updateToolbarLabels();
+      recordBootTrace('drawer_open_opening', 'user_click');
+      this.mountCompanionPanel('opening', { forceRemount: true });
+      return;
+    }
+    if (act === 'manual-scan-floors') {
+      const n = this.onManualScanFloors?.() || 0;
+      if (this.diagOpen) this.renderDiagnosticsView();
+      window.toastr?.info?.(`已完成一次安全楼层扫描（发现 ${n} 处面板入口，未挂常驻监听）`);
+      return;
+    }
+    if (act === 'clear-boot-trace') {
+      this.onClearBootTrace?.();
+      if (this.diagOpen) this.renderDiagnosticsView();
       return;
     }
     if (act === 'toggle-map') {
@@ -1668,6 +1704,20 @@ export class WenxianYudieUI {
           .join('')
       : '<div class="hcx-meta-line">暂无启动日志</div>';
 
+    const bootTrace = Array.isArray(snap.bootTrace) ? snap.bootTrace : [];
+    const bootTraceHtml = bootTrace.length
+      ? bootTrace
+          .slice()
+          .reverse()
+          .map(
+            (tr) =>
+              `<div class="hcx-diag-log">` +
+                `<span>${esc(tr.v || '')}</span> <b>${esc(tr.s || '')}</b> ${esc(tr.d || '')}` +
+              `</div>`
+          )
+          .join('')
+      : '<div class="hcx-meta-line">暂无持久化启动轨迹</div>';
+
     this.scrollEl.innerHTML =
       `<section class="hcx-card" data-hcx-diag-panel="1" aria-label="iOS 安全启动与诊断概览">` +
         `<div class="hcx-banner-row">` +
@@ -1678,14 +1728,20 @@ export class WenxianYudieUI {
           `</div>` +
         `</div>` +
         `<div class="hcx-kv-grid">` +
-          `<div class="hcx-kv"><span>当前版本 / 阶段</span><strong>${esc(snap.version || '2.0.10-ios-beta')} · ${esc(snap.stage || 'ready')}</strong></div>` +
-          `<div class="hcx-kv"><span>运行环境</span><strong>${env.isIOS ? 'iOS/iPadOS' : env.isTouchMobile ? '触屏移动' : '桌面'}${env.isTauri ? ' · Tauri' : ''}</strong></div>` +
+          `<div class="hcx-kv"><span>当前版本 / 阶段</span><strong>${esc(snap.version || '2.0.11')} · ${esc(snap.stage || 'ready')}</strong></div>` +
+          `<div class="hcx-kv"><span>运行环境</span><strong>${env.isIOS ? 'iOS/iPadOS' : env.isTouchMobile ? '触屏移动' : '桌面'}${env.isTauri ? ' · Tauri' : ''}${safeBoot.zeroTouchBoot ? ' · 零侵入' : ''}</strong></div>` +
           `<div class="hcx-kv"><span>活跃 iframe 实例</span><strong>${fmtNum(snap.activePanelCount ?? 0)} 个</strong></div>` +
           `<div class="hcx-kv"><span>已请求图片资源</span><strong>总 ${fmtNum(assets.requestedCount ?? 0)}（缩略 ${fmtNum(assets.thumbRequestedCount ?? 0)} / 高清 ${fmtNum(assets.portraitRequestedCount ?? 0)} / 场景 ${fmtNum(assets.webpRequestedCount ?? 0)}）</strong></div>` +
           `<div class="hcx-kv"><span>楼层扫描 / 跳过自触发</span><strong>${fmtNum(counters.floorScans ?? 0)} 次 / 拦截 ${fmtNum(counters.floorScanSkippedSelf ?? 0)} 次</strong></div>` +
           `<div class="hcx-kv"><span>高度同步 / 回环熔断</span><strong>${fmtNum(counters.heightSyncRuns ?? 0)} 次 / 熔断 ${fmtNum(counters.heightSyncLoopGuards ?? 0)} 次</strong></div>` +
         `</div>` +
         `<div class="hcx-name-row">${activeHtml}</div>` +
+        (this.isCompanionWritable()
+          ? `<div class="hcx-banner-row" style="margin-top:4px">` +
+              `<button type="button" class="hcx-btn hcx-btn-gold" data-hcx-act="open-opening-drawer">✦ 玉牒内打开四步开局</button>` +
+              `<button type="button" class="hcx-btn" data-hcx-act="manual-scan-floors">单次扫描正文面板</button>` +
+            `</div>`
+          : '') +
       `</section>` +
       `<section class="hcx-card" aria-label="iOS 专项排查开关">` +
         `<h3 class="hcx-section-title"><span>✦ iPhone / iOS 稳定性专项开关</span></h3>` +
@@ -1694,7 +1750,7 @@ export class WenxianYudieUI {
           `<button type="button" class="hcx-btn${this.textOnlyMode ? ' is-active hcx-btn-gold' : ''}" data-hcx-act="toggle-textonly">${this.textOnlyMode ? '已开启（0图）' : '未开启'}</button>` +
         `</div>` +
         `<div class="hcx-diag-switch-row">` +
-          `<div class="hcx-diag-switch-info"><strong>手机端安全启动（手动展开开局与正文）</strong><span>进入聊天 0 自动 iframe，点击「展开开局」或正文条后再加载（来源：${esc(safeBoot.source)}）</span></div>` +
+          `<div class="hcx-diag-switch-info"><strong>手机端安全启动（手动展开开局与正文）</strong><span>进入聊天 0 自动 iframe，点击后再加载（来源：${esc(safeBoot.source)}）</span></div>` +
           `<button type="button" class="hcx-btn${safeOn ? ' is-active' : ''}" data-hcx-act="toggle-safeboot">${safeOn ? '已开启' : '未开启'}</button>` +
         `</div>` +
         `<div class="hcx-diag-switch-row">` +
@@ -1710,7 +1766,8 @@ export class WenxianYudieUI {
         `<h3 class="hcx-section-title"><span>✦ 面板异常隔离记录（${failedPanels.length}）</span></h3>` +
         failedHtml +
       `</section>` +
-      `<details class="hcx-details" open><summary><span>✦ 最近启动与运行诊断记录（${events.length} 条）</span><span>收起 ▾</span></summary><div class="hcx-details-body">${timelineHtml}</div></details>`;
+      `<details class="hcx-details" open><summary><span>✦ 持久化启动轨迹（防白屏重启丢失，${bootTrace.length} 条）</span><span>收起 ▾</span></summary><div class="hcx-details-body"><div style="margin-bottom:4px"><button type="button" class="hcx-btn" data-hcx-act="clear-boot-trace">清空轨迹</button></div>${bootTraceHtml}</div></details>` +
+      `<details class="hcx-details"><summary><span>✦ 本次会话诊断记录（${events.length} 条）</span><span>展开 ▾</span></summary><div class="hcx-details-body">${timelineHtml}</div></details>`;
   }
 
   dispose() {

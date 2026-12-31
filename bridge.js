@@ -526,10 +526,23 @@ export function createHostBridge(customHost = null) {
 
   async function prewarmAncestorUiCache(token, fromFloor, th, mvu, chat) {
     if (!token?.charKey || !token?.chatId || !Number.isInteger(fromFloor) || fromFloor <= 0) return;
-    const minF = Math.max(0, fromFloor - 12);
-    for (let f = fromFloor - 1; f >= minF; f--) {
+    // 优先同步扫描内存 chat[f].variables[sw].__hcx_ui_cache（零 IPC / 零阻塞），仅在内存完全缺失时最多异步探测 3 个最近 AI 楼层
+    const minSyncF = Math.max(0, fromFloor - 10);
+    for (let f = fromFloor - 1; f >= minSyncF; f--) {
       const mes = chat[f];
       if (!mes || mes.is_system || (mes.is_user && f !== 0)) continue;
+      const sw = Number(mes.swipe_id ?? 0);
+      const memCache = Array.isArray(mes.variables) ? mes.variables[sw]?.__hcx_ui_cache : null;
+      if (memCache && typeof memCache === 'object') {
+        rememberUiCache(token.charKey, token.chatId, f, sw, memCache);
+        return;
+      }
+    }
+    let asyncProbed = 0;
+    for (let f = fromFloor - 1; f >= 0 && asyncProbed < 3; f--) {
+      const mes = chat[f];
+      if (!mes || mes.is_system || (mes.is_user && f !== 0)) continue;
+      asyncProbed += 1;
       const sw = Number(mes.swipe_id ?? 0);
       try {
         const probed = await probeMessageStatData(f, mes, th, mvu);
@@ -1046,10 +1059,17 @@ export function createHostBridge(customHost = null) {
       let incompleteHit = null;
       const allProbeErrors = [];
 
+      let checkedAiFloors = 0;
       for (let idx = chat.length - 1; idx >= 0; idx--) {
         const mes = chat[idx];
         if (!mes || mes.is_system) continue; // 严格排除系统消息
         if (mes.is_user && idx !== 0) continue;
+        // 长聊天保护：最多向上异步探测最近 5 个有效 AI 楼层 + 首楼 #0，避免几十上百楼逐层 IPC 卡死移动端
+        if (checkedAiFloors >= 5 && idx !== 0) {
+          idx = 1; // 下一轮 idx-- 直接检查首楼 #0
+          continue;
+        }
+        checkedAiFloors += 1;
 
         const probed = await probeMessageStatData(idx, mes, th, mvu);
 

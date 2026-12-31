@@ -82,8 +82,13 @@ export function createFloorMounter({
     }
   }
 
+  function getChatContainer() {
+    return document.querySelector('#chat, #sim-chat-wrap') || null;
+  }
+
   function getScanRoot() {
-    return document.querySelector('#chat, #sim-chat-wrap') || document.body;
+    // 严格只扫明确聊天容器，绝不在找不到 #chat 时对整个 document.body 挂 MutationObserver
+    return getChatContainer();
   }
 
   function extractPayload(hostEl) {
@@ -609,7 +614,7 @@ export function createFloorMounter({
         activeRecords.delete(rec);
       }
     }
-    const root = getScanRoot();
+    const root = getScanRoot() || document;
     const nodes = root.querySelectorAll('.hcx-floor-host[data-hcx-kind]');
     for (const el of nodes) {
       prepareHostElement(el);
@@ -628,10 +633,10 @@ export function createFloorMounter({
     }, delayMs);
   }
 
-  function start() {
+  function start({ observeMutations = true } = {}) {
     if (active) return;
     active = true;
-    const root = getScanRoot();
+    const chatRoot = getChatContainer();
 
     if (typeof IntersectionObserver === 'function') {
       io = new IntersectionObserver(
@@ -660,37 +665,42 @@ export function createFloorMounter({
       );
     }
 
-    mo = new MutationObserver((mutations) => {
-      if (!active) return;
-      if (selfMutatingDepth > 0) {
-        diagnostics?.bump?.('floorScanSkippedSelf');
-        return;
-      }
-      let relevant = false;
-      for (const m of mutations) {
-        if (isInsideOwnMount(m.target)) continue;
-        for (const n of m.addedNodes) {
-          if (nodeMayAffectFloorHost(n)) {
-            relevant = true;
-            break;
-          }
+    // 硬红线：仅在明确存在 #chat / #sim-chat-wrap 聊天容器且允许监听时才挂 MutationObserver，绝不回退挂到 document.body！
+    if (observeMutations && chatRoot) {
+      mo = new MutationObserver((mutations) => {
+        if (!active) return;
+        if (selfMutatingDepth > 0) {
+          diagnostics?.bump?.('floorScanSkippedSelf');
+          return;
         }
-        if (relevant) break;
-        for (const n of m.removedNodes) {
-          if (nodeMayAffectFloorHost(n)) {
-            relevant = true;
-            break;
+        let relevant = false;
+        for (const m of mutations) {
+          if (isInsideOwnMount(m.target)) continue;
+          for (const n of m.addedNodes) {
+            if (nodeMayAffectFloorHost(n)) {
+              relevant = true;
+              break;
+            }
           }
+          if (relevant) break;
+          for (const n of m.removedNodes) {
+            if (nodeMayAffectFloorHost(n)) {
+              relevant = true;
+              break;
+            }
+          }
+          if (relevant) break;
         }
-        if (relevant) break;
-      }
-      if (!relevant) {
-        diagnostics?.bump?.('floorScanSkippedSelf');
-        return;
-      }
-      scheduleScan(120);
-    });
-    mo.observe(root, { childList: true, subtree: true });
+        if (!relevant) {
+          diagnostics?.bump?.('floorScanSkippedSelf');
+          return;
+        }
+        scheduleScan(120);
+      });
+      mo.observe(chatRoot, { childList: true, subtree: true });
+    } else if (observeMutations && !chatRoot) {
+      diagnostics?.pushEvent?.('skip_mo_no_chat_container', '未找到 #chat 容器，已拒绝回退监听 document.body 以防循环重绘', 'warn');
+    }
 
     scanNow();
   }

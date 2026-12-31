@@ -7,13 +7,48 @@
  * 3. 记录启动阶段、活跃 iframe 实例、资源加载数、Observer 扫描/高度同步频次及异常原因，供原生诊断抽屉零开销查看。
  */
 
-export const RUNTIME_VERSION = '2.0.10-ios-beta';
+export const RUNTIME_VERSION = '2.0.11';
+export const BOOT_TRACE_KEY = 'hcx.yudie.bootTrace.v1';
 export const DEFAULT_MODULE_SWITCHES = Object.freeze({
   opening: true,
   status: true,
   map: true,
   scene: true,
 });
+
+export function recordBootTrace(step, detail = '') {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const raw = localStorage.getItem(BOOT_TRACE_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    const arr = Array.isArray(list) ? list : [];
+    arr.push({
+      t: Date.now(),
+      v: RUNTIME_VERSION,
+      s: String(step || ''),
+      d: String(detail || '').slice(0, 140),
+    });
+    while (arr.length > 24) arr.shift();
+    localStorage.setItem(BOOT_TRACE_KEY, JSON.stringify(arr));
+  } catch {}
+}
+
+export function readBootTrace() {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(BOOT_TRACE_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+export function clearBootTrace() {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(BOOT_TRACE_KEY);
+  } catch {}
+}
 
 export function detectRuntimeEnv() {
   const nav = typeof navigator !== 'undefined' ? navigator : {};
@@ -61,9 +96,11 @@ export function detectRuntimeEnv() {
     isTouchMobile,
     isNarrowViewport,
     prefersReducedMotion,
-    // 手机端安全启动默认开启范围：真机 iOS / 触屏手机 / 窄屏视口（开局静态入口默认覆盖所有窄屏和手机；正文静态入口覆盖真机手机/iOS）
+    // 手机端安全启动默认开启范围：真机 iOS / 触屏手机 / 窄屏视口
     defaultOpeningSafeBoot: isIOS || isTouchMobile || isNarrowViewport,
     defaultSceneSafeBoot: isIOS || isTouchMobile,
+    // iOS 零侵入极简启动：进入聊天时不自动读档、不挂 MutationObserver、不改聊天 DOM，只亮轻量玉佩
+    defaultZeroTouchBoot: isIOS,
     defaultLite: isIOS || prefersReducedMotion,
   };
 }
@@ -187,6 +224,7 @@ export function createDiagnosticsCenter({ maxEvents = 80 } = {}) {
         activeBlobUrls: assetStats.activeBlobUrls || 0,
       },
       counters: { ...counters },
+      bootTrace: readBootTrace(),
       recentEvents: events.slice(-30),
     };
   }

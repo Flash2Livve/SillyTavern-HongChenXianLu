@@ -23,7 +23,11 @@
   --hcx-head-art: none;
 
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
   pointer-events: none;
   z-index: 9800;
   font-family: var(--hcx-font-sans);
@@ -32,6 +36,12 @@
   color: var(--hcx-ink);
   color-scheme: dark;
   -webkit-font-smoothing: antialiased;
+}
+
+#hcx-jade-root.is-open {
+  inset: 0;
+  width: auto;
+  height: auto;
 }
 
 #hcx-jade-root[data-theme="paper"] {
@@ -171,6 +181,12 @@
 }
 
 /* ========== 遮罩与可拖动掌中浮窗（桌面可自由拖动手机式浮窗 / 宽屏浮窗 / 手机全屏） ========== */
+/* 抽屉未打开时彻底 display:none，绝不在 iOS WKWebView 中常驻分配 100vw×100dvh 全屏 GPU 合成层显存 */
+#hcx-jade-root:not(.is-open) .hcx-backdrop,
+#hcx-jade-root:not(.is-open) .hcx-panel {
+  display: none !important;
+}
+
 #hcx-jade-root .hcx-backdrop {
   position: fixed;
   inset: 0;
@@ -190,7 +206,13 @@
 
 /* 桌面端改为可拖动悬浮窗口，不盖黑锁死背后酒馆聊天，方便边看正文边拖着操作 */
 @media (min-width: 768px) and (min-height: 521px) {
-  #hcx-jade-root .hcx-backdrop {
+  /* 抽屉未打开时彻底 display:none，绝不在 iOS WKWebView 中常驻分配 100vw×100dvh 全屏 GPU 合成层显存 */
+#hcx-jade-root:not(.is-open) .hcx-backdrop,
+#hcx-jade-root:not(.is-open) .hcx-panel {
+  display: none !important;
+}
+
+#hcx-jade-root .hcx-backdrop {
     display: none;
   }
 }

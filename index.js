@@ -14,6 +14,9 @@ import {
   detectRuntimeEnv,
   normalizeModuleSwitches,
   createDiagnosticsCenter,
+  recordBootTrace,
+  readBootTrace,
+  clearBootTrace,
 } from './core/runtime_guard.js';
 import { WenxianYudieUI } from './ui.js';
 
@@ -50,6 +53,7 @@ export class WenxianYudieController {
     this.targetCleanups = [];
 
     this.retryTimers = new Set();
+    this.msgDebounceTimer = null;
     this.bootWaitTimer = null;
     this.bootWaitAttempts = 0;
     this.windowLoadCleanup = null;
@@ -68,17 +72,29 @@ export class WenxianYudieController {
   getSafeBootFlags() {
     const env = detectRuntimeEnv();
     if (this.mobileSafeBootOverride === true) {
-      return { openingManual: true, sceneManual: true, source: 'manual_on', env };
+      return { openingManual: true, sceneManual: true, zeroTouchBoot: env.isIOS, source: 'manual_on', env };
     }
     if (this.mobileSafeBootOverride === false) {
-      return { openingManual: false, sceneManual: false, source: 'manual_off', env };
+      return { openingManual: false, sceneManual: false, zeroTouchBoot: false, source: 'manual_off', env };
     }
     return {
       openingManual: env.defaultOpeningSafeBoot,
       sceneManual: env.defaultSceneSafeBoot,
+      zeroTouchBoot: env.defaultZeroTouchBoot,
       source: 'auto_env',
       env,
     };
+  }
+
+  manualScanFloorsOnce() {
+    if (!this.isTargetActive || !this.currentCardInfo?.writable) return 0;
+    recordBootTrace('manual_scan_once', 'user_triggered');
+    if (!this.floorMounter) {
+      this.startFloorMounter({ observeMutations: false });
+    } else {
+      this.floorMounter.scanNow();
+    }
+    return this.floorMounter?.getStats?.().totalTracked || 0;
   }
 
   setModuleSwitch(moduleKey, enabled) {
@@ -116,6 +132,7 @@ export class WenxianYudieController {
       safeBoot: {
         openingManual: safeBoot.openingManual,
         sceneManual: safeBoot.sceneManual,
+        zeroTouchBoot: safeBoot.zeroTouchBoot,
         source: safeBoot.source,
       },
       lite: this.ui ? this.ui.lite : safeBoot.env.defaultLite,
@@ -127,9 +144,10 @@ export class WenxianYudieController {
     if (this.started || this.disposed) return this;
     this.started = true;
     const env = detectRuntimeEnv();
+    recordBootTrace('boot_start', `iOS=${env.isIOS} Tauri=${env.isTauri} vw=${typeof window !== 'undefined' ? window.innerWidth : 0}`);
     this.diagnostics.setStage(
       'boot_start',
-      `iOS=${env.isIOS} Tauri=${env.isTauri} mobile=${env.isTouchMobile} narrow=${env.isNarrowViewport} textOnly=${this.textOnlyNoImages}`
+      `iOS=${env.isIOS} Tauri=${env.isTauri} mobile=${env.isTouchMobile} narrow=${env.isNarrowViewport} zeroTouch=${env.defaultZeroTouchBoot} textOnly=${this.textOnlyNoImages}`
     );
     this.mountExtensionMenuEntry();
     this.registerGlobalListeners();
@@ -256,19 +274,37 @@ export class WenxianYudieController {
     const es = ctx?.eventSource;
     const et = ctx?.eventTypes || ctx?.event_types || {};
 
+    const scheduleBgRefresh = (evName, { scanFloors = false, retry = false } = {}) => {
+      if (!this.isTargetActive || this.disposed) return;
+      const safeBoot = this.getSafeBootFlags();
+      // iOS 零侵入模式：玉佩未打开时后台彻底静默，绝不随宿主高频消息事件反复读档或扫 DOM
+      if (safeBoot.zeroTouchBoot && !this.ui?.isOpen?.()) {
+        return;
+      }
+      if (this.msgDebounceTimer) clearTimeout(this.msgDebounceTimer);
+      this.msgDebounceTimer = setTimeout(() => {
+        this.msgDebounceTimer = null;
+        if (!this.isTargetActive || this.disposed) return;
+        this.refreshState(evName);
+        if (scanFloors && this.floorMounter) this.floorMounter.scheduleScan(120);
+        if (retry) this.scheduleLimitedRetry(evName);
+      }, 220);
+    };
+
     const onGenStart = () => {
       if (!this.isTargetActive || this.disposed) return;
       this.clearRetryTimers();
       this.bridge.setGenerating(true);
-      this.refreshState('generation_started');
+      const safeBoot = this.getSafeBootFlags();
+      if (!safeBoot.zeroTouchBoot || this.ui?.isOpen?.()) {
+        this.refreshState('generation_started');
+      }
     };
 
     const onGenEnd = () => {
       if (!this.isTargetActive || this.disposed) return;
       this.bridge.setGenerating(false);
-      this.refreshState('generation_ended');
-      this.floorMounter?.scanNow();
-      this.scheduleLimitedRetry('generation_ended');
+      scheduleBgRefresh('generation_ended', { scanFloors: true, retry: true });
     };
 
     const onMessageChanged = (evName) => () => {
@@ -282,9 +318,17 @@ export class WenxianYudieController {
       ) {
         this.bridge.purgeDeletedFloorGachaDrafts?.();
       }
+      // 跳过高噪声的纯重绘事件在零侵入后台触发；桌面端同样合并防抖避免流式风暴
+      const isRecv = evName === 'message_received' || evName === (et.MESSAGE_RECEIVED || 'message_received');
+      if (evName === 'message_updated' || evName === (et.MESSAGE_UPDATED || 'message_updated')) {
+        scheduleBgRefresh(evName, { scanFloors: false, retry: false });
+        return;
+      }
+      const safeBoot = this.getSafeBootFlags();
+      if (safeBoot.zeroTouchBoot && !this.ui?.isOpen?.()) return;
       this.refreshState(evName);
-      this.floorMounter?.scanNow();
-      if (evName === 'message_received') this.scheduleLimitedRetry(evName);
+      this.floorMounter?.scheduleScan?.(120);
+      if (isRecv) this.scheduleLimitedRetry(evName);
     };
 
     this.bindEventSource(es, et.GENERATION_STARTED || 'generation_started', onGenStart, this.targetCleanups, 'targetListeners');
@@ -321,6 +365,8 @@ export class WenxianYudieController {
         if (!this.isTargetActive || this.disposed) return;
         this.clearRetryTimers();
         this.bridge.setGenerating(false);
+        const safeBoot = this.getSafeBootFlags();
+        if (safeBoot.zeroTouchBoot && !this.ui?.isOpen?.()) return;
         this.refreshState('mvu_variable_updated');
       };
 
@@ -342,6 +388,10 @@ export class WenxianYudieController {
 
   releaseTargetListeners() {
     this.clearRetryTimers();
+    if (this.msgDebounceTimer) {
+      clearTimeout(this.msgDebounceTimer);
+      this.msgDebounceTimer = null;
+    }
     for (const fn of this.targetCleanups) {
       try {
         fn();
@@ -454,7 +504,9 @@ export class WenxianYudieController {
 
     if (info.reason === 'group_chat' || info.reason === 'no_character' || !info.charKey) {
       if (typeof window !== 'undefined' && typeof window.toastr?.info === 'function') {
-        window.toastr.info('问仙玉牒仅在《红尘问仙录》单人聊天中启用。');
+        const recent = readBootTrace().slice(-4).map((x) => `${x.v}:${x.s}`).join(' -> ');
+        const tail = recent ? `｜最近启动轨迹：${recent}` : '';
+        window.toastr.info(`问仙玉牒 v${RUNTIME_VERSION} 仅在《红尘问仙录》单人聊天中启用。${tail}`);
       }
       return;
     }
@@ -500,6 +552,8 @@ export class WenxianYudieController {
     if (!this.isTargetActive) {
       this.activate(info);
     } else if (chatChanged) {
+      const safeBoot = this.getSafeBootFlags();
+      recordBootTrace('chat_changed', `${info.mode} zeroTouch=${safeBoot.zeroTouchBoot}`);
       this.clearRetryTimers();
       this.bridge.resetChatCache();
       this.bridge.revokeAssetUrls();
@@ -507,19 +561,21 @@ export class WenxianYudieController {
       this.stopFloorMounter();
       this.ui?.clearChatTransientState();
       this.ui?.setActive(true, info);
-      if (info.writable) this.startFloorMounter();
-      this.refreshState(`chat_changed:${reason}`);
+      if (info.writable && !safeBoot.zeroTouchBoot) this.startFloorMounter();
+      if (!safeBoot.zeroTouchBoot) this.refreshState(`chat_changed:${reason}`);
     } else {
+      const safeBoot = this.getSafeBootFlags();
       this.currentCardInfo = info;
       this.ui?.setActive(true, info);
-      this.refreshState(reason);
+      if (!safeBoot.zeroTouchBoot || this.ui?.isOpen?.()) this.refreshState(reason);
     }
     this.updateMenuLabel();
   }
 
-  startFloorMounter() {
+  startFloorMounter({ observeMutations = true } = {}) {
     this.stopFloorMounter();
     if (!this.currentCardInfo?.writable) return;
+    recordBootTrace('floor_mounter_start', `obs=${observeMutations}`);
     this.floorMounter = createFloorMounter({
       bridge: this.bridge,
       assets: this.assets,
@@ -535,7 +591,7 @@ export class WenxianYudieController {
         if (res?.latest) this.ui?.setReadResult(res.latest);
       },
     });
-    this.floorMounter.start();
+    this.floorMounter.start({ observeMutations });
   }
 
   stopFloorMounter() {
@@ -550,9 +606,10 @@ export class WenxianYudieController {
     this.isTargetActive = true;
     this.metrics.activations += 1;
     const safeBoot = this.getSafeBootFlags();
+    recordBootTrace('activate_begin', `mode=${cardInfo.mode} writable=${Boolean(cardInfo.writable)} zeroTouch=${safeBoot.zeroTouchBoot}`);
     this.diagnostics.setStage(
-      safeBoot.openingManual ? 'safe_boot_active' : 'desktop_active',
-      `mode=${cardInfo.mode} writable=${Boolean(cardInfo.writable)} openingSafe=${safeBoot.openingManual} sceneSafe=${safeBoot.sceneManual}`
+      safeBoot.zeroTouchBoot ? 'ios_zero_touch_ready' : safeBoot.openingManual ? 'safe_boot_active' : 'desktop_active',
+      `mode=${cardInfo.mode} writable=${Boolean(cardInfo.writable)} zeroTouch=${safeBoot.zeroTouchBoot} openingSafe=${safeBoot.openingManual}`
     );
 
     if (!this.ui) {
@@ -568,6 +625,8 @@ export class WenxianYudieController {
         onToggleModule: (k, v) => this.setModuleSwitch(k, v),
         onToggleSafeBoot: (v) => this.setMobileSafeBoot(v),
         onToggleTextOnly: (v) => this.setTextOnlyNoImages(v),
+        onManualScanFloors: () => this.manualScanFloorsOnce(),
+        onClearBootTrace: () => clearBootTrace(),
         onRequestRefresh: (why) => this.refreshState(why),
         onUnbindManual: () => this.handleUnbindManual(),
         onThemeOrLiteChange: (theme, lite) => this.floorMounter?.applyTheme(theme, lite, this.textOnlyNoImages),
@@ -575,13 +634,24 @@ export class WenxianYudieController {
         onStateMutated: () => this.floorMounter?.scheduleScan?.(120),
       });
       this.ui.mount();
+      recordBootTrace('ui_mounted', 'pendant_ready');
     }
 
     this.bridge.resetChatCache();
     this.registerTargetListeners();
+    recordBootTrace('listeners_ready', `target=${this.metrics.targetListeners}`);
     this.ui.setActive(true, cardInfo);
-    if (cardInfo.writable) this.startFloorMounter();
+
+    // iOS 零侵入极简启动：进入聊天绝对不自动启动 MutationObserver、不改聊天 DOM、不自动调用读档接口
+    // 用户点击玉佩后再按需读档、打开四步开局页、状态栏、舆图或手动单次扫描正文面板
+    if (safeBoot.zeroTouchBoot) {
+      recordBootTrace('ios_zero_touch_idle', '0_observer 0_read 0_iframe');
+      return;
+    }
+
+    if (cardInfo.writable) this.startFloorMounter({ observeMutations: true });
     this.refreshState('activate');
+    recordBootTrace('activate_done', 'desktop_or_standard');
   }
 
   deactivate() {

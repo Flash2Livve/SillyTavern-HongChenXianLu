@@ -7,6 +7,21 @@
  * - 旧版 1.2.1 独立卡 / 手动绑定普通卡（writable === false）：自动保持优雅只读保护（「修士命卷」+「红尘名册」），
  *   绝不与旧卡双结算，同时完整继承 0.1.1 全部边界修复与回归保障。
  */
+const HCX_EXT_VERSION = '2.0.15';
+const HCX_GITHUB_REPO = 'https://github.com/Flash2Livve/SillyTavern-HongChenXianLu';
+const HCX_REMOTE_MANIFEST = 'https://raw.githubusercontent.com/Flash2Livve/SillyTavern-HongChenXianLu/main/manifest.json';
+const HCX_REMOTE_COMMIT = 'https://api.github.com/repos/Flash2Livve/SillyTavern-HongChenXianLu/commits/main';
+
+function compareSemver(a, b) {
+  const pa = String(a || '0').replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
+  const pb = String(b || '0').replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
 
 import { mountPanelHost } from './core/panel_host.js';
 import { detectRuntimeEnv, recordBootTrace } from './core/runtime_guard.js';
@@ -216,7 +231,7 @@ export class WenxianYudieUI {
             `<div class="hcx-brand">` +
               `<span class="hcx-seal-mini" aria-hidden="true">问仙</span>` +
               `<div class="hcx-title-wrap">` +
-                `<h2 class="hcx-title">问仙玉牒</h2>` +
+                `<div class="hcx-title-line"><h2 class="hcx-title">问仙玉牒</h2><button type="button" class="hcx-ver-pill" data-hcx-act="check-update" title="点击检查最新版本并一键更新">v2.0.15</button></div>` +
                 `<span class="hcx-sub">天字第壹号 · 红尘道侣命卷</span>` +
               `</div>` +
             `</div>` +
@@ -232,7 +247,7 @@ export class WenxianYudieUI {
         `</header>` +
         `<div class="hcx-gold-rule" aria-hidden="true"></div>` +
         `<nav class="hcx-tabs" aria-label="玉牒分页"></nav>` +
-        `<div class="hcx-resend-bar is-hidden" role="alert"></div>` +
+        `<div class="hcx-resend-bar is-hidden" role="alert"></div><div class="hcx-update-bar is-hidden" role="status"></div>` +
         `<div class="hcx-scroll" tabindex="0"></div>` +
         `<footer class="hcx-foot">` +
           `<span class="hcx-foot-status">只读查看 · 改档请用原卡状态栏</span>` +
@@ -1130,6 +1145,138 @@ export class WenxianYudieUI {
     }
   }
 
+  renderUpdateBanner({ text = '', actions = [] } = {}) {
+    const bar = this.rootEl?.querySelector('.hcx-update-bar');
+    if (!bar) return;
+    if (!text) {
+      bar.classList.add('is-hidden');
+      bar.replaceChildren();
+      return;
+    }
+    bar.classList.remove('is-hidden');
+    bar.replaceChildren();
+    const msg = document.createElement('div');
+    msg.className = 'hcx-update-msg';
+    msg.textContent = text;
+    const acts = document.createElement('div');
+    acts.className = 'hcx-update-acts';
+    for (const item of actions) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hcx-btn' + (item.gold ? ' is-gold' : '');
+      b.textContent = item.label;
+      b.onclick = item.onClick;
+      acts.append(b);
+    }
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'hcx-btn';
+    closeBtn.textContent = '关闭';
+    closeBtn.onclick = () => this.renderUpdateBanner({});
+    acts.append(closeBtn);
+    bar.append(msg, acts);
+  }
+
+  async checkExtensionUpdate() {
+    this.renderUpdateBanner({ text: '正在连接 GitHub 检查最新版本（当前 v' + HCX_EXT_VERSION + '）…' });
+    try {
+      const res = await fetch(HCX_REMOTE_MANIFEST + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const remoteManifest = await res.json();
+      const remoteVer = String(remoteManifest?.version || '').trim() || HCX_EXT_VERSION;
+      let commitShort = '';
+      let commitMsg = '';
+      try {
+        const cres = await fetch(HCX_REMOTE_COMMIT, { cache: 'no-store' });
+        if (cres.ok) {
+          const cj = await cres.json();
+          commitShort = String(cj?.sha || '').slice(0, 7);
+          commitMsg = String(cj?.commit?.message || '').split('\n')[0].slice(0, 42);
+        }
+      } catch {}
+      const diff = compareSemver(remoteVer, HCX_EXT_VERSION);
+      const pill = this.rootEl?.querySelector('.hcx-ver-pill');
+      if (pill) pill.classList.toggle('has-update', diff > 0);
+      const extra = commitShort ? ('（最新提交 ' + commitShort + (commitMsg ? ' · ' + commitMsg : '') + '）') : '';
+      if (diff > 0) {
+        this.renderUpdateBanner({
+          text: '✦ 发现新版本 v' + remoteVer + '（当前 v' + HCX_EXT_VERSION + '）' + extra,
+          actions: [{ label: '✦ 一键更新', gold: true, onClick: () => this.runExtensionUpdate(remoteVer) }],
+        });
+      } else {
+        this.renderUpdateBanner({
+          text: '✦ 当前已是最新版 v' + HCX_EXT_VERSION + extra,
+          actions: [{ label: '强制拉取最新', onClick: () => this.runExtensionUpdate(remoteVer) }],
+        });
+      }
+    } catch (err) {
+      this.renderUpdateBanner({
+        text: '检查更新失败（' + (err?.message || '网络不可达') + '），可检查网络或前往酒馆扩展页手动更新。',
+        actions: [{
+          label: '复制仓库地址',
+          onClick: () => {
+            navigator.clipboard?.writeText?.(HCX_GITHUB_REPO).catch(() => {});
+            this.renderUpdateBanner({ text: '已复制 GitHub 仓库地址：' + HCX_GITHUB_REPO });
+          },
+        }],
+      });
+    }
+  }
+
+  async runExtensionUpdate(targetVer = '') {
+    this.renderUpdateBanner({ text: '正在请求酒馆拉取最新扩展代码，请稍候…' });
+    const getHeaders = () => {
+      try {
+        if (typeof window.SillyTavern?.getContext === 'function') {
+          const ctx = window.SillyTavern.getContext();
+          if (typeof ctx?.getRequestHeaders === 'function') return ctx.getRequestHeaders();
+        }
+        if (typeof window.getRequestHeaders === 'function') return window.getRequestHeaders();
+      } catch {}
+      return { 'Content-Type': 'application/json' };
+    };
+    let folderGuess = 'third-party/SillyTavern-HongChenXianLu';
+    try {
+      const m = String(import.meta.url || '').match(//scripts/extensions/(.+?)/ui.js/i);
+      if (m && m[1]) folderGuess = decodeURIComponent(m[1]);
+    } catch {}
+    const candidates = [...new Set([folderGuess, 'third-party/SillyTavern-HongChenXianLu', 'SillyTavern-HongChenXianLu'])];
+    let lastErr = '';
+    for (const extName of candidates) {
+      try {
+        const res = await fetch('/api/extensions/update', {
+          method: 'POST',
+          headers: getHeaders(),
+          body: JSON.stringify({ extensionName: extName, global: false }),
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          const tip = data?.isUpToDate
+            ? '✦ 酒馆反馈本地扩展已是最新提交，无需重复拉取。'
+            : '✦ 扩展已成功更新' + (targetVer ? '至 v' + targetVer : '') + '！请刷新页面使新版生效。';
+          this.renderUpdateBanner({
+            text: tip,
+            actions: [{ label: '✦ 立即刷新页面', gold: true, onClick: () => window.location.reload() }],
+          });
+          return;
+        }
+        lastErr = 'HTTP ' + res.status;
+      } catch (e) {
+        lastErr = e?.message || '请求异常';
+      }
+    }
+    this.renderUpdateBanner({
+      text: '当前宿主不支持扩展内静默拉取（' + (lastErr || '接口不可用') + '），请到酒馆「扩展 → 管理扩展」中点击「问仙玉牒」的更新按钮。',
+      actions: [{
+        label: '复制仓库地址',
+        onClick: () => {
+          navigator.clipboard?.writeText?.(HCX_GITHUB_REPO).catch(() => {});
+          this.renderUpdateBanner({ text: '已复制 GitHub 仓库地址：' + HCX_GITHUB_REPO });
+        },
+      }],
+    });
+  }
+
   dismissMoreMenu() {
     const layer = this.rootEl?.querySelector('#toolsLayer');
     const btn = this.rootEl?.querySelector('#menuButton');
@@ -1215,7 +1362,19 @@ export class WenxianYudieUI {
       };
       menu.append(b);
     }
-    const headEl = panel.querySelector('.hcx-head');
+    const verBtn = document.createElement('button');
+    verBtn.type = 'button';
+    verBtn.dataset.option = 'check-update';
+    verBtn.textContent = '检查更新';
+    const verTag = document.createElement('span');
+    verTag.textContent = 'v' + HCX_EXT_VERSION;
+    verBtn.append(verTag);
+    verBtn.onclick = () => {
+      this.dismissMoreMenu();
+      this.checkExtensionUpdate();
+    };
+    menu.append(verBtn);
+        const headEl = panel.querySelector('.hcx-head');
     if (headEl) layer.style.top = headEl.offsetHeight + 'px';
     layer.hidden = false;
     more.setAttribute('aria-expanded', 'true');
@@ -1384,6 +1543,10 @@ export class WenxianYudieUI {
   }
 
   async handleAction(act, btnEl) {
+    if (act === 'check-update') {
+      this.checkExtensionUpdate();
+      return;
+    }
     if (act === 'more-menu') {
       this.toggleMoreMenu();
       return;

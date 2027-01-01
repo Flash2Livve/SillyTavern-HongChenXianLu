@@ -1153,3 +1153,24 @@
 #hcx-jade-root[data-font-size=large] #moreTools button,#hcx-jade-root[data-font-size=large] #moreTools .hcx-preference{font-size:16px}
 #hcx-jade-root[data-font-size=xl] #moreTools button,#hcx-jade-root[data-font-size=xl] #moreTools .hcx-preference{font-size:17px}
 #hcx-jade-root[data-font-size=small] #moreTools button{font-size:13px}
+
+/* === v2.0.15-updater: 版本号角标与一键检查更新条 === */
+#hcx-jade-root .hcx-title-line{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
+#hcx-jade-root .hcx-ver-pill{
+  display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;
+  border:1px solid var(--hcx-line-strong);background:rgba(232,190,108,.12);color:var(--hcx-gold);
+  font:600 11px/1 var(--hcx-font-sans);cursor:pointer;white-space:nowrap;transition:.16s ease;
+}
+#hcx-jade-root .hcx-ver-pill:hover{border-color:var(--hcx-gold);background:rgba(232,190,108,.24);color:var(--hcx-shine)}
+#hcx-jade-root .hcx-ver-pill.has-update{border-color:#34d399;color:#a7f3d0;background:rgba(16,92,76,.65)}
+#hcx-jade-root .hcx-update-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:8px 12px;background:rgba(12,38,34,.95);border-bottom:1px solid var(--hcx-line-strong);
+  font-size:12.5px;color:var(--hcx-ink);
+}
+#hcx-jade-root[data-theme="paper"] .hcx-update-bar{background:#f7efe0;color:#2b2013}
+#hcx-jade-root .hcx-update-bar.is-hidden{display:none!important}
+#hcx-jade-root .hcx-update-msg{flex:1 1 180px;line-height:1.45}
+#hcx-jade-root .hcx-update-acts{display:flex;align-items:center;gap:6px;flex:none}
+#hcx-jade-root .hcx-update-acts button{min-height:30px!important;padding:3px 10px!important;font-size:12px!important;border-radius:7px!important}
+#hcx-jade-root .hcx-update-acts .is-gold{background:var(--hcx-gold)!important;color:#1e1406!important;border-color:var(--hcx-gold)!important;font-weight:600}

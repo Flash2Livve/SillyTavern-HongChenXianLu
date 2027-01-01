@@ -3,7 +3,7 @@
  *
  * 双模式自适应：
  * - 配套精简卡（writable === true）：完整承载「天机玉牒（6大页全功能）」+「九州 2.5D 舆图（桌面宽屏）」+
- *   「正文面板快关」+「写入成功发送失败仅补发」全局兜底条。关闭即销毁面板释放全部动画与监听。
+ *   「写入成功发送失败仅补发」全局兜底条。关闭即销毁面板释放全部动画与监听。
  * - 旧版 1.2.1 独立卡 / 手动绑定普通卡（writable === false）：自动保持优雅只读保护（「修士命卷」+「红尘名册」），
  *   绝不与旧卡双结算，同时完整继承 0.1.1 全部边界修复与回归保障。
  */
@@ -66,7 +66,6 @@ export class WenxianYudieUI {
     onRequestRefresh,
     onUnbindManual,
     onThemeOrLiteChange,
-    onQuickHideChange,
     onStateMutated,
     onJumpToOpening = null,
   }) {
@@ -86,18 +85,18 @@ export class WenxianYudieUI {
     this.onRequestRefresh = onRequestRefresh;
     this.onUnbindManual = onUnbindManual;
     this.onThemeOrLiteChange = onThemeOrLiteChange;
-    this.onQuickHideChange = onQuickHideChange;
     this.onStateMutated = onStateMutated;
     this.onJumpToOpening = onJumpToOpening;
 
     const prefs = this.bridge.readPrefs();
+    this.fontSize = ['small','large','xl'].includes(prefs.fontSize) ? prefs.fontSize : 'normal';
+    this.pendantStyle = prefs.pendantStyle === 'full' ? 'full' : 'mini';
     const env = detectRuntimeEnv();
 
     this.theme = prefs.theme === 'paper' ? 'paper' : 'jade';
     this.lite = prefs.lite === undefined ? env.defaultLite : Boolean(prefs.lite);
     this.textOnlyMode = Boolean(getTextOnlyMode ? getTextOnlyMode() : prefs.textOnlyNoImages);
     this.diagOpen = false;
-    this.quickHideScenes = Boolean(prefs.quickHideScenes);
     this.wideDesktop = Boolean(prefs.wideDesktop);
     this.pendantSide = prefs.side === 'left' ? 'left' : 'right';
     this.pendantTopRatio =
@@ -169,7 +168,6 @@ export class WenxianYudieUI {
     this.subEl = null;
     this.themeBtnEl = null;
     this.liteBtnEl = null;
-    this.quickBtnEl = null;
     this.wideBtnEl = null;
     this.footStatusEl = null;
 
@@ -198,6 +196,8 @@ export class WenxianYudieUI {
     const root = document.createElement('div');
     root.id = 'hcx-jade-root';
     root.className = 'hcx-fine';
+    root.dataset.fontSize = this.fontSize;
+    root.dataset.pendantStyle = this.pendantStyle;
     root.setAttribute('data-theme', this.theme);
     root.setAttribute('data-lite', this.lite ? '1' : '0');
     if (this.textOnlyMode) root.setAttribute('data-text-only', '1');
@@ -222,13 +222,11 @@ export class WenxianYudieUI {
             `</div>` +
             `<div class="hcx-tools">` +
               `<button type="button" class="hcx-btn" data-hcx-act="toggle-map" aria-label="切换九州 2.5D 舆图" title="切换天机玉牒与九州 2.5D 舆图" style="display:none">舆图</button>` +
-              `<button type="button" class="hcx-btn" data-hcx-act="quickhide" aria-label="快关正文面板" title="快关/恢复正文场景面板" style="display:none">快关</button>` +
               `<button type="button" class="hcx-btn" data-hcx-act="wide" aria-label="切换宽屏与竖屏浮窗" title="切换宽屏/竖屏浮窗" style="display:none">宽屏</button>` +
               `<button type="button" class="hcx-btn" data-hcx-act="refresh" aria-label="手动刷新存档" title="重新读取当前楼层存档">刷新</button>` +
               `<button type="button" class="hcx-btn" data-hcx-act="theme" aria-label="切换青玉与宣纸配色" title="切换青玉/宣纸配色"></button>` +
               `<button type="button" class="hcx-btn" data-hcx-act="lite" aria-label="切换省电模式" title="切换省电/全效"></button>` +
-              `<button type="button" class="hcx-btn" data-hcx-act="toggle-diag" aria-label="打开诊断与模块开关" title="查看启动诊断、模块独立开关与纯文字无图排查模式">诊断</button>` +
-              `<button type="button" class="hcx-btn" id="menuButton" data-hcx-act="more-menu" aria-expanded="false" aria-controls="moreTools" aria-label="更多操作">更多</button><button type="button" class="hcx-btn hcx-btn-close" data-hcx-act="close" aria-label="最小化回玉佩" title="最小化缩回玉佩原位置">—</button>` +
+              `<button type="button" class="hcx-btn" id="menuButton" data-hcx-act="more-menu" aria-expanded="false" aria-controls="moreTools" aria-label="设置">设置</button><button type="button" class="hcx-btn hcx-btn-close" data-hcx-act="close" aria-label="最小化回玉佩" title="最小化缩回玉佩原位置">—</button>` +
             `</div>` +
           `</div>` +
         `</header>` +
@@ -240,7 +238,7 @@ export class WenxianYudieUI {
           `<span class="hcx-foot-status">只读查看 · 改档请用原卡状态栏</span>` +
           `<span>v2.0.13</span>` +
         `</footer>` +
-        `<div id="toolsLayer" hidden><div id="moreTools" role="group" aria-label="更多操作"></div></div><div class="hcx-resize-handle" data-hcx-resize="se" aria-hidden="true" title="拖拽调整窗口大小"></div>` +
+        `<div id="toolsLayer" hidden><div id="moreTools" role="group" aria-label="设置"></div></div><div class="hcx-resize-handle" data-hcx-resize="se" aria-hidden="true" title="拖拽调整窗口大小"></div>` +
       `</aside>`;
 
     this.mountRoot.appendChild(root);
@@ -256,9 +254,7 @@ export class WenxianYudieUI {
     this.subEl = root.querySelector('.hcx-sub');
     this.themeBtnEl = root.querySelector('[data-hcx-act="theme"]');
     this.liteBtnEl = root.querySelector('[data-hcx-act="lite"]');
-    this.diagBtnEl = root.querySelector('[data-hcx-act="toggle-diag"]');
     this.mapToggleBtnEl = root.querySelector('[data-hcx-act="toggle-map"]');
-    this.quickBtnEl = root.querySelector('[data-hcx-act="quickhide"]');
     this.wideBtnEl = root.querySelector('[data-hcx-act="wide"]');
     this.footEl = root.querySelector('.hcx-foot');
     this.footStatusEl = root.querySelector('.hcx-foot-status');
@@ -544,7 +540,13 @@ export class WenxianYudieUI {
     );
 
     this.addCleanup(document, 'keydown', (e) => {
-      if (e.key === 'Escape' && this.openState) this.close();
+      if (e.key !== 'Escape' || !this.openState) return;
+      if (this.rootEl?.querySelector('#toolsLayer:not([hidden])')) {
+        this.dismissMoreMenu();
+        this.rootEl.querySelector('#menuButton')?.focus({ preventScroll: true });
+        return;
+      }
+      this.close();
     });
 
     const onViewportResize = () => {
@@ -704,7 +706,6 @@ export class WenxianYudieUI {
       this.tabsEl.innerHTML = '';
       if (this.footEl) this.footEl.classList.add('is-hidden');
       if (this.mapToggleBtnEl) this.mapToggleBtnEl.style.display = '';
-      if (this.quickBtnEl) this.quickBtnEl.style.display = '';
       if (this.wideBtnEl) this.wideBtnEl.style.display = '';
     } else {
       const totalPeople = this.state.view
@@ -716,7 +717,6 @@ export class WenxianYudieUI {
         `<button type="button" class="hcx-tab${this.tab === 'roster' ? ' is-active' : ''}" data-hcx-tab="roster" aria-pressed="${this.tab === 'roster'}">红尘名册 <span class="hcx-badge">${totalPeople}</span></button>`;
       if (this.footEl) this.footEl.classList.remove('is-hidden');
       if (this.mapToggleBtnEl) this.mapToggleBtnEl.style.display = 'none';
-      if (this.quickBtnEl) this.quickBtnEl.style.display = 'none';
       if (this.wideBtnEl) this.wideBtnEl.style.display = 'none';
       if (this.footStatusEl) this.footStatusEl.textContent = '旧卡只读保护 · 改档请用原卡状态栏';
     }
@@ -859,10 +859,9 @@ export class WenxianYudieUI {
       this.scrollEl.innerHTML =
         `<div class="hcx-banner is-warn" role="status" data-hcx-module-disabled="${targetKey}">` +
           `<strong>模块「${label}」当前已关闭</strong>` +
-          `<div>聊天正文与存档均不受影响。你可以点下方按钮重新开启此模块，或打开诊断开关面板。</div>` +
+          `<div>聊天正文与存档均不受影响。你可以点下方按钮重新开启此模块。</div>` +
           `<div class="hcx-banner-row">` +
             `<button type="button" class="hcx-btn hcx-btn-gold" data-hcx-act="enable-mod-${targetKey}">重新开启${label}</button>` +
-            `<button type="button" class="hcx-btn" data-hcx-act="toggle-diag">打开诊断与开关</button>` +
           `</div>` +
         `</div>` +
         (this.state.view ? this.renderProfileHtml(this.state.view) : '');
@@ -940,7 +939,7 @@ export class WenxianYudieUI {
           this.scrollEl.innerHTML = this.renderEmptyState(
             'err',
             '面板加载异常（已隔离保护）',
-            `${String(err?.message || err)}。聊天与存档未受影响，可尝试切入「诊断」开启纯文字无图片模式排查。`
+            `${String(err?.message || err)}。聊天与存档未受影响，请刷新楼层后重试。`
           );
         },
       });
@@ -1138,17 +1137,6 @@ export class WenxianYudieUI {
     if (btn) btn.setAttribute('aria-expanded', 'false');
   }
 
-  toggleFoldOverview() {
-    this.overviewFolded = !this.overviewFolded;
-    if (this.rootEl) this.rootEl.classList.toggle('is-folded', this.overviewFolded);
-    try {
-      const iframe = this.scrollEl?.querySelector('iframe');
-      if (iframe?.contentDocument?.body) {
-        iframe.contentDocument.body.classList.toggle('folded', this.overviewFolded);
-      }
-    } catch {}
-  }
-
   toggleMoreMenu() {
     const panel = this.panelEl;
     const layer = this.rootEl?.querySelector('#toolsLayer');
@@ -1162,51 +1150,50 @@ export class WenxianYudieUI {
     }
     menu.replaceChildren();
     const isMobile = typeof window !== 'undefined' && window.matchMedia?.('(max-width:767px)')?.matches;
+    const addChoices = (title, key, options) => {
+      const group = document.createElement('div');
+      group.className = 'hcx-preference';
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', title);
+      const caption = document.createElement('div');
+      caption.textContent = title;
+      group.append(caption);
+      const choices = document.createElement('div');
+      for (const [value, label] of options) {
+        const choice = document.createElement('button');
+        choice.type = 'button';
+        choice.dataset[key] = value;
+        choice.textContent = label;
+        choice.setAttribute('aria-pressed', String(this[key] === value));
+        choice.onclick = () => {
+          this[key] = value;
+          this.bridge.writePrefs({ [key]: value });
+          this.rootEl.dataset[key] = value;
+          if (key === 'fontSize') this.drawerHostHandle?.setFontSize?.(value);
+          for (const item of choices.children) item.setAttribute('aria-pressed', String(item === choice));
+        };
+        choices.append(choice);
+      }
+      group.append(choices);
+      menu.append(group);
+    };
+    addChoices('字体大小', 'fontSize', [['small','小'],['normal','标准'],['large','大'],['xl','特大']]);
+    addChoices('玉佩样式', 'pendantStyle', [['mini','迷你玉佩'],['full','完整玉佩']]);
     const items = [
       ['wide', '切换窗口'],
-      ['tidy', '概览'],
       ['theme', '主题'],
       ['lite', '特效'],
-      ['quickhide', '正文快关'],
       ['refresh', '刷新楼层'],
-      ['toggle-diag', '诊断与开关'],
     ];
     for (const [key, name] of items) {
-      if (key === 'tidy') {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.dataset.option = 'tidy';
-        b.textContent = this.overviewFolded ? '展开概览' : '收起概览';
-        const tag = document.createElement('span');
-        tag.textContent = '›';
-        b.append(tag);
-        b.onclick = () => {
-          this.dismissMoreMenu();
-          this.toggleFoldOverview();
-        };
-        menu.append(b);
-        continue;
-      }
       const source = bar.querySelector('[data-hcx-act="' + key + '"]');
       if (!source || source.style.display === 'none' || (key === 'wide' && isMobile)) continue;
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.option = key;
       const value = (source.textContent || '').trim();
-      const label =
-        key === 'wide'
-          ? '切换至' + value
-          : key === 'toggle-diag' && value === '返回'
-            ? '返回面板'
-            : name;
-      const extra =
-        key === 'theme' || key === 'lite'
-          ? value
-          : key === 'quickhide'
-            ? value === '已快关'
-              ? '已开启'
-              : '已关闭'
-            : '›';
+      const label = key === 'wide' ? '切换至' + value : name;
+      const extra = key === 'theme' || key === 'lite' ? value : '›';
       b.textContent = label;
       const tag = document.createElement('span');
       tag.textContent = extra;
@@ -1277,14 +1264,6 @@ export class WenxianYudieUI {
     if (this.liteBtnEl) {
       this.liteBtnEl.textContent = this.lite ? '省电' : '全效';
       this.liteBtnEl.classList.toggle('is-active', this.lite);
-    }
-    if (this.diagBtnEl) {
-      this.diagBtnEl.textContent = this.diagOpen ? '返回' : '诊断';
-      this.diagBtnEl.classList.toggle('is-active', this.diagOpen);
-    }
-    if (this.quickBtnEl) {
-      this.quickBtnEl.textContent = this.quickHideScenes ? '已快关' : '快关';
-      this.quickBtnEl.classList.toggle('is-active', this.quickHideScenes);
     }
     if (this.wideBtnEl) {
       this.wideBtnEl.textContent = this.wideDesktop ? '竖屏' : '宽屏';
@@ -1550,13 +1529,6 @@ export class WenxianYudieUI {
       if (!this.lite) this.maybeApplyHeadArt();
       this.drawerHostHandle?.applyTheme(this.theme, this.lite, this.textOnlyMode);
       this.onThemeOrLiteChange?.(this.theme, this.lite);
-      return;
-    }
-    if (act === 'quickhide') {
-      this.quickHideScenes = !this.quickHideScenes;
-      this.bridge.writePrefs({ quickHideScenes: this.quickHideScenes });
-      this.updateToolbarLabels();
-      this.onQuickHideChange?.(this.quickHideScenes);
       return;
     }
     if (act === 'wide') {

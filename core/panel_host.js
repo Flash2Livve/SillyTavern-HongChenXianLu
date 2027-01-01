@@ -12,6 +12,117 @@
 import { LAZY_PLACEHOLDER_SVG } from './assets.js';
 
 const panelCache = new Map();
+
+// 每项为脸部中心 x、y 和脸宽，标尺是 120 × 160 的完整立绘。仅用于内建立绘。
+const PORTRAIT_FRAMES = {
+  npc_dazhou_1: [63,53,17],
+  npc_dazhou_2: [67,50,21],
+  npc_dazhou_3: [58,45,21],
+  npc_dongying_1: [57,44,20],
+  npc_dongying_2: [63,44,18],
+  npc_dongying_3: [63,50,18],
+  npc_jiuyou_1: [59,52,18],
+  npc_jiuyou_2: [63,49,23],
+  npc_jiuyou_3: [57,46,17],
+  npc_penglai_1: [59,41,15],
+  npc_penglai_2: [68,46,16],
+  npc_penglai_3: [57,61,17],
+  npc_qingqiu_1: [59,52,19],
+  npc_qingqiu_2: [49,64,16],
+  npc_qingqiu_3: [65,50,17],
+  npc_sanxiu_1: [69,51,21],
+  npc_sanxiu_2: [60,53,17],
+  npc_sanxiu_3: [63,44,17],
+  npc_taixu_1: [69,46,18],
+  npc_taixu_2: [58,57,17],
+  npc_taixu_3: [60,56,24],
+  star_bailu: [63,46,21],
+  star_chenduling: [61,45,24],
+  star_dilireba: [69,51,21],
+  star_fanbingbing: [45,53,17],
+  star_gaoyuanyuan: [62,49,27],
+  star_guanxiaotong: [63,49,17],
+  star_gulinazha: [58,49,20],
+  star_hyuna: [62,62,20],
+  star_irene: [59,50,22],
+  star_iu: [55,55,29],
+  star_jennie: [66,52,21],
+  star_jiangshuying: [60,48,24],
+  star_jinchen: [60,51,17],
+  star_jisoo: [66,51,23],
+  star_jujingyi: [58,50,24],
+  star_karina: [60,43,20],
+  star_kongxueer: [62,46,20],
+  star_liuhaocun: [59,45,19],
+  star_liushishi: [59,38,19],
+  star_liutao: [60,45,21],
+  star_liuyan: [59,55,23],
+  star_liuyifei: [73,46,24],
+  star_liyitong: [69,44,17],
+  star_maoxiaotong: [71,43,19],
+  star_mina: [58,48,19],
+  star_momo: [57,49,19],
+  star_nayeon: [64,49,19],
+  star_ningyizhuo: [62,51,21],
+  star_nini: [58,43,23],
+  star_qinlan: [71,52,20],
+  star_sana: [56,45,21],
+  star_shuhua: [66,42,21],
+  star_sullyoon: [55,62,23],
+  star_sunqian: [61,48,18],
+  star_tangyan: [58,45,19],
+  star_tianxiwei: [59,47,18],
+  star_tongliya: [61,50,18],
+  star_tzuyu: [65,44,20],
+  star_wangchuran: [56,40,17],
+  star_wangyuwen: [66,58,23],
+  star_winter: [59,41,17],
+  star_wonyoung: [66,47,18],
+  star_yangchaoyue: [54,48,19],
+  star_yangmi: [59,47,17],
+  star_yangying: [60,58,25],
+  star_yoona: [64,46,19],
+  star_yujin: [58,40,18],
+  star_yuqi: [57,42,17],
+  star_zhangjingyi: [64,41,19],
+  star_zhangyuqi: [59,58,28],
+  star_zhaoliying: [57,46,24],
+  star_zhaoqing: [64,54,18],
+  star_zhongchuxi: [68,39,17],
+  star_zhouye: [63,43,24],
+};
+
+function installPortraitFrames(frames) {
+  function frame(img) {
+    if (img.tagName !== 'IMG') return;
+    const src = img.currentSrc || img.src || '';
+    const match = !src.startsWith('data:') && src.match(/\/portraits(?:_thumb|_medium)?\/([\w-]+)\.webp(?:[?#].*)?$/i);
+    const id = match ? match[1] : (src.startsWith('blob:') || src.startsWith('data:image/webp')) ? img.dataset.hcxLazyId || img.dataset.hcxFaceId : null;
+    const info = frames[id];
+    if (!info || img.closest('.lb-box,.large,.view-art') || img.matches('.large')) {
+      img.removeAttribute('data-wx-frame');
+      return;
+    }
+    const avatar = !!img.closest('.hcx-face-crop,.lt-person,.jade-ava,.jm-top-ava,.hcx-cast-ava,.up-mini,.avatar,.namesGrid,.film-item');
+    const smallCard = !!img.closest('.chosen,.wk-card-top,.av-box');
+    const [cx, cy, width] = info;
+    const x = cx / 120, y = cy / 160;
+    const focusY = avatar ? .51 : smallCard ? .42 : .32;
+    const ratio = img.clientWidth && img.clientHeight ? img.clientWidth / img.clientHeight : avatar ? 1 : .75;
+    const faceShare = avatar ? .49 : smallCard ? .41 : .30;
+    const zoom = Math.max(1, faceShare * 120 / width * Math.min(1, ratio / .75),
+      .5 / Math.min(x, 1 - x), focusY / y, (1 - focusY) / (1 - y));
+    const pct = n => (100 * n).toFixed(3) + '%';
+    const center = pct(x) + ' ' + pct(y);
+    const inset = [y - focusY / zoom, 1 - x - .5 / zoom, 1 - y - (1 - focusY) / zoom, x - .5 / zoom];
+    img.style.setProperty('--wx-face', center);
+    img.style.setProperty('--wx-crop', 'translate(' + pct(.5 - x) + ',' + pct(focusY - y) + ') scale(' + zoom.toFixed(4) + ')');
+    img.style.setProperty('--wx-mask', 'inset(' + inset.map(pct).join(' ') + (avatar ? ' round 50%' : smallCard ? ' round 4%' : '') + ')');
+    img.dataset.wxFrame = avatar ? 'avatar' : 'card';
+  }
+  document.addEventListener('load', e => frame(e.target), true);
+}
+
 let beautyCssCache = null;
 let hostSeq = 0;
 
@@ -229,6 +340,16 @@ export async function mountPanelHost({
       } catch {
         return false;
       }
+    },
+    async refreshMapSnapshot() {
+      if (panelKey !== 'map' || destroyed) return false;
+      const binding = boundCtx;
+      const fresh = await bridge.readFloorState(binding.floorIndex);
+      if (destroyed || binding !== boundCtx || !fresh?.rawStatData ||
+          fresh.floorIndex !== binding.floorIndex || fresh.swipeId !== binding.swipeId ||
+          fresh.token?.chatId !== binding.chatId || fresh.token?.charKey !== binding.charKey) return false;
+      cachedRead = fresh;
+      return true;
     },
     getSyncVariables: () => {
       let sdObj = null;
@@ -478,6 +599,7 @@ export async function mountPanelHost({
     `}catch(e){}` +
     `window.addEventListener('error',function(ev){try{H.reportError&&H.reportError((ev&&ev.message)||'script error');}catch(e){}});` +
     `window.addEventListener('unhandledrejection',function(ev){try{var r=ev&&ev.reason;H.reportError&&H.reportError((r&&r.message)||String(r||'promise rejection'));}catch(e){}});` +
+    `(${installPortraitFrames.toString()})(${JSON.stringify(PORTRAIT_FRAMES)});` +
     `(function initLazyImages(){` +
       `var lazyIo=null,lazyMo=null,scanTimer=null;` +
       `function loadLazyImg(img){` +
@@ -488,7 +610,7 @@ export async function mountPanelHost({
         `var pid=img.getAttribute('data-hcx-lazy-id')||'';` +
         `var sect=Number(img.getAttribute('data-hcx-lazy-sect')||0);` +
         `var sz=img.getAttribute('data-hcx-lazy-size')||'thumb';` +
-        `var url=H.resolvePortraitUrl?H.resolvePortraitUrl(pid,sect,sz):'';` +
+        `if(sz==='thumb'&&img.closest('.hcx-face-crop,.lt-person,.jade-ava,.avatar,.up-mini,.namesGrid,.av-box,.wm-tile,.wk-card-top,.reveal,.fanCard'))sz='medium';var url=H.resolvePortraitUrl?H.resolvePortraitUrl(pid,sect,sz):'';` +
         `if(url)img.src=url;` +
       `}` +
       `function scanLazy(){` +
@@ -668,6 +790,27 @@ export async function mountPanelHost({
     if (typeof onFatalError === 'function') onFatalError(new Error(msg));
   }, 12000);
 
+  // 只在玉牒窗口内转换固定字号，保留原有布局和各级标题的比例。
+  let fontSize = bridge.readPrefs().fontSize;
+  function setFontSize(value) {
+    fontSize = value;
+    if (destroyed || mode !== 'drawer') return;
+    const doc = iframe.contentDocument;
+    if (!doc?.body) return;
+    const root = doc.documentElement;
+    if (!root.hasAttribute('data-wx-font')) {
+      for (const sheet of doc.querySelectorAll('style')) {
+        const css = sheet.textContent;
+        const scaled = css.replace(/([;{]\s*font(?:-size)?\s*:\s*(?:(?:italic|normal|bold|[1-9]00)\s+)*)(\d+(?:\.\d+)?)px/gi,
+          (all, prefix, size) => Number(size) < 9 ? all : prefix + 'calc(' + size + 'px * var(--wx-font-scale,1))');
+        if (css !== scaled) sheet.textContent = scaled;
+      }
+    }
+    const scale = value === 'small' ? .92 : value === 'large' ? 1.12 : value === 'xl' ? 1.24 : 1;
+    root.setAttribute('data-wx-font', String(scale));
+    root.style.setProperty('--wx-font-scale', String(scale));
+  }
+
   const onIframeLoad = () => {
     if (loadTimeout) {
       clearTimeout(loadTimeout);
@@ -675,6 +818,7 @@ export async function mountPanelHost({
     }
     if (destroyed) return;
     applyThemeInside(theme, lite, textOnly);
+    setFontSize(fontSize);
     ensureDrawerExpanded();
     expandTimer = setTimeout(ensureDrawerExpanded, 60);
     try {
@@ -820,6 +964,7 @@ export async function mountPanelHost({
     panelKey,
     iframe,
     getBoundContext: () => ({ ...boundCtx }),
+    setFontSize,
     applyTheme: applyThemeInside,
     refresh,
     syncInlineHeight,

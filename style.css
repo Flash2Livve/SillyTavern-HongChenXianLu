@@ -1060,9 +1060,6 @@
 #tidy{display:none}
 @container(max-width:735px){
  #hcx-jade-root.hcx-fine #tidy{position:absolute;top:0;right:49px;display:inline-flex;width:92px;min-height:36px;color:var(--hcx-shine);padding:0 5px;gap:4px;letter-spacing:.5px;font-size:12px}
- #hcx-jade-root.hcx-fine.is-folded .hcx-tools{display:none}
- #hcx-jade-root.hcx-fine.is-folded .hcx-btn-close{display:inline-flex}
- #hcx-jade-root.hcx-fine.is-folded .hcx-tools{display:contents}
 }
 @container (max-width:340px){#hcx-jade-root.hcx-fine #tidy{width:80px;right:43px}}
 #hcx-jade-root #tidy{display:none}
@@ -1114,3 +1111,45 @@
 #hcx-jade-root .hcx-pendant-text{display:none!important}
 #hcx-jade-root .hcx-pendant-seal{width:36px!important;height:36px!important;font-size:17px!important}
 #hcx-jade-root .hcx-pendant-dot{position:absolute!important;top:4px!important;right:4px!important;width:8px!important;height:8px!important;margin:0!important;border:1.5px solid #0a2623!important}
+
+/* 玉牒 · 莲华金错 */
+#hcx-jade-root {
+ --wx-brass:#cda35b;--wx-gilt:#ffe4a3;--wx-shadow:#03181c;
+ --wx-jewel:linear-gradient(145deg,#205552,#103138 68%,#0b262c);
+ --wx-mist:linear-gradient(112deg,#041c23,#10413f 52%,#0b282e);
+ --wx-inlay:inset 0 0 0 2px #0002,inset 0 0 0 3px #e3bf754f,inset 0 1px #fff6,0 2px 4px #0003;
+}
+#hcx-jade-root[data-theme=paper]{
+ --wx-brass:#aa7832;--wx-gilt:#653c0b;--wx-shadow:#ead6ac;
+ --wx-mist:linear-gradient(110deg,#faf1d9,#e9d5ab 55%,#f7e9ce);
+ --wx-jewel:linear-gradient(155deg,#fffbea,#f3e3bf 65%,#ead2a5);
+ --wx-inlay:inset 0 0 0 2px #fff6,inset 0 0 0 3px #af813956,0 2px 3px #6f47171c;
+}
+#hcx-jade-root.hcx-fine .hcx-panel{border-color:var(--wx-brass)!important;box-shadow:0 12px 44px #0005,inset 0 0 0 2px var(--wx-shadow),inset 0 0 0 3px var(--wx-brass)!important}
+#hcx-jade-root.hcx-fine .hcx-head{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20600%2090%22%3E%3Cg%20fill%3D%22%2358998c%22%20opacity%3D%22.24%22%3E%3Cpath%20d%3D%22M0%2090L86%2066%20109%2056%20128%2060%20189%2038%20210%2047%20243%2012%20253%2028%20261%2025%20284%2045%20300%2051%20334%2036%20358%2047%20414%2021%20460%2052%20484%2043%20530%2072%20600%2090Z%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%22323%22%20cy%3D%2238%22%20r%3D%2224%22%20fill%3D%22%23e8b961%22%20opacity%3D%22.24%22%2F%3E%3Cg%20stroke%3D%22%23d8ae60%22%20fill%3D%22none%22%20opacity%3D%22.58%22%3E%3Ccircle%20cx%3D%22323%22%20cy%3D%2238%22%20r%3D%2227%22%20stroke-dasharray%3D%221%203%22%2F%3E%3Cpath%20d%3D%22M0%2084Q60%2083%20120%2062L130%2066%20166%2048%20179%2052%20199%2043%20211%2046%20243%2012%20255%2037%20268%2034%20288%2057%20309%2058%20321%2054%20368%2065%20397%2043%20404%2045%20429%2026%20448%2051%20467%2045%20495%2065%20510%2064%20588%2087M118%2087L171%2071%20188%2056%20206%2055%20222%2042%20245%2016%20239%2039%20254%2048%20258%2056M240%2039L234%2043%20227%2058%20194%2075M367%2076L402%2052%20410%2054%20429%2027%20419%2056%20456%2072M148%2033h62m-75%204h50M294%2045h93m-40-5h60M61%2077h165m132%203h168%22%2F%3E%3Cpath%20d%3D%22M302%2032q5%20-1%209%203q3%20-6%209%20-8m12%203q4%20-1%207%202q2%20-4%207%20-5m-22%20-7q4%200%206%202q2%20-4%206%20-6%22%20stroke-width%3D%221.6%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center bottom / auto 100% no-repeat,var(--wx-mist)!important;border-bottom:1px solid var(--wx-brass);box-shadow:inset 0 -3px #0002,inset 0 -4px #e4b75b44}
+#hcx-jade-root.hcx-fine .hcx-drag-pill{width:128px;height:11px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20178%2016%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23ce9f50%22%3E%3Cpath%20id%3D%22a%22%20d%3D%22M0%208H56q6%200%205%20-4q-1%20-4%20-5%20-2q-3%202%200%204M26%2011H62q6%20-1%206%20-5q0%20-4%20-4%20-4m-2%209q13%20-8%2020%20-3q-7%207%20-11%202%22%2F%3E%3Cuse%20href%3D%22%23a%22%20transform%3D%22translate(178%200)%20scale(-1%201)%22%2F%3E%3Cpath%20fill%3D%22%23ffdc8e%22%20d%3D%22M82%208L89%202%2096%208%2089%2014Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center / contain no-repeat;box-shadow:none}
+#hcx-jade-root.hcx-fine .hcx-seal-mini,#hcx-jade-root .hcx-pendant-seal{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2084%2084%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23fff7b8%22%2F%3E%3Cstop%20offset%3D%22.5%22%20stop-color%3D%22%23eeb859%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23fff1a6%22%2F%3E%3C%2FlinearGradient%3E%3CradialGradient%20id%3D%22j%22%20cx%3D%22.32%22%20cy%3D%22.2%22%20r%3D%22.78%22%3E%3Cstop%20stop-color%3D%22%234ca891%22%2F%3E%3Cstop%20offset%3D%22.59%22%20stop-color%3D%22%2309635e%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23022428%22%2F%3E%3C%2FradialGradient%3E%3C%2Fdefs%3E%0A%3Ccircle%20cx%3D%2242%22%20cy%3D%2242%22%20r%3D%2240%22%20fill%3D%22url(%23j)%22%20stroke%3D%22url(%23g)%22%20stroke-width%3D%222.5%22%2F%3E%0A%3Cg%20stroke%3D%22url(%23g)%22%20fill%3D%22none%22%3E%3Ccircle%20cx%3D%2242%22%20cy%3D%2242%22%20r%3D%2235%22%2F%3E%3Ccircle%20cx%3D%2242%22%20cy%3D%2242%22%20r%3D%2231.5%22%20stroke-dasharray%3D%221%203%22%2F%3E%0A%3Cpath%20stroke-width%3D%222%22%20d%3D%22M42%2064Q19%2064%2012%2041Q30%2042%2042%2060Q54%2042%2072%2041Q65%2064%2042%2064ZM41%2059Q20%2049%2022%2027Q29%2030%2034%2037M43%2059Q64%2049%2062%2027Q55%2030%2050%2037%22%2F%3E%0A%3Cpath%20stroke-width%3D%222.3%22%20fill%3D%22%23084b48%22%20d%3D%22M42%2018Q23%2042%2042%2060Q61%2042%2042%2018Z%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20fill%3D%22url(%23g)%22%20d%3D%22M42%2028L44%2038%2049%2041%2044%2043%2042%2053%2040%2043%2035%2041%2040%2038ZM42%204L46%2010%2042%2016%2038%2010ZM42%2067L46%2071%2042%2076%2038%2071Z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat!important;width:42px!important;height:42px!important;flex:0 0 42px!important;font-size:0!important;border:0!important;color:transparent!important;box-shadow:none!important;border-radius:50%!important}
+#hcx-jade-root.hcx-fine .hcx-title{color:var(--wx-gilt)!important;font-family:STKaiti,KaiTi,"Songti SC",serif!important;font-weight:800;letter-spacing:.13em;text-shadow:0 1px 1px var(--wx-shadow)}
+#hcx-jade-root.hcx-fine .hcx-tools button,#hcx-jade-root #moreTools button{background:var(--wx-jewel)!important;border:1px solid var(--wx-brass)!important;color:var(--wx-gilt)!important;box-shadow:var(--wx-inlay)!important;border-radius:8px!important;font-weight:600}
+#hcx-jade-root.hcx-fine .hcx-tools button:is(:hover,:focus-visible),#hcx-jade-root #moreTools button:hover{border-color:var(--wx-gilt)!important;filter:brightness(1.1)}
+#hcx-jade-root.hcx-fine #moreTools{background:var(--wx-mist)!important;border:1px solid var(--wx-brass);box-shadow:var(--wx-inlay),0 12px 22px #0005;padding:10px}
+#hcx-jade-root .hcx-pendant{background:var(--wx-mist)!important;box-shadow:var(--wx-inlay),0 4px 12px #0005!important;border:1px solid var(--wx-brass)!important}
+#hcx-jade-root .hcx-pendant .hcx-pendant-seal{width:36px!important;height:36px!important;flex-basis:36px!important}
+@container(max-width:440px){
+ #hcx-jade-root.hcx-fine .hcx-head{background-size:64% auto,cover!important}
+ #hcx-jade-root.hcx-fine .hcx-title{letter-spacing:.06em}
+ #hcx-jade-root.hcx-fine .hcx-seal-mini{width:35px!important;height:35px!important;flex-basis:35px!important}
+}
+
+/* 玉牒显示偏好 */
+#hcx-jade-root.hcx-fine #moreTools{width:min(300px,100%);display:flex;flex-direction:column;gap:6px}
+#hcx-jade-root.hcx-fine #moreTools>*{flex:none}
+#hcx-jade-root #moreTools .hcx-preference{padding:4px 2px 8px;color:var(--wx-gilt);font-size:14px;line-height:1.6}
+#hcx-jade-root #moreTools .hcx-preference>div+div{display:flex;gap:5px;margin-top:6px}
+#hcx-jade-root #moreTools .hcx-preference button{justify-content:center;flex:1;min-width:0;min-height:44px;padding:4px 2px;white-space:nowrap}
+#hcx-jade-root #moreTools .hcx-preference button[aria-pressed=true]{background:linear-gradient(135deg,#fce6af,#dfac53)!important;color:#392006!important;font-weight:700;box-shadow:inset 0 0 0 2px #ffe7ac70,inset 0 0 0 3px #78451365!important}
+#hcx-jade-root[data-pendant-style=full] .hcx-pendant{width:140px!important;max-width:96vw!important;gap:7px!important;padding:4px 12px 4px 6px!important;border-radius:28px!important}
+#hcx-jade-root[data-pendant-style=full] .hcx-pendant-text{display:block!important;white-space:nowrap;color:var(--wx-gilt);font:700 16px STKaiti,KaiTi,serif;letter-spacing:.08em}
+#hcx-jade-root[data-font-size=large] #moreTools button,#hcx-jade-root[data-font-size=large] #moreTools .hcx-preference{font-size:16px}
+#hcx-jade-root[data-font-size=xl] #moreTools button,#hcx-jade-root[data-font-size=xl] #moreTools .hcx-preference{font-size:17px}
+#hcx-jade-root[data-font-size=small] #moreTools button{font-size:13px}

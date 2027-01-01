@@ -1097,15 +1097,15 @@ export class WenxianYudieUI {
   }
 
   dismissMoreMenu() {
-    const layer = this.root?.querySelector('#toolsLayer');
-    const btn = this.root?.querySelector('#menuButton');
+    const layer = this.rootEl?.querySelector('#toolsLayer');
+    const btn = this.rootEl?.querySelector('#menuButton');
     if (layer && !layer.hidden) layer.hidden = true;
     if (btn) btn.setAttribute('aria-expanded', 'false');
   }
 
   toggleFoldOverview() {
     this.overviewFolded = !this.overviewFolded;
-    if (this.root) this.root.classList.toggle('is-folded', this.overviewFolded);
+    if (this.rootEl) this.rootEl.classList.toggle('is-folded', this.overviewFolded);
     try {
       const iframe = this.scrollEl?.querySelector('iframe');
       if (iframe?.contentDocument?.body) {
@@ -1116,9 +1116,9 @@ export class WenxianYudieUI {
 
   toggleMoreMenu() {
     const panel = this.panelEl;
-    const layer = this.root?.querySelector('#toolsLayer');
-    const menu = this.root?.querySelector('#moreTools');
-    const more = this.root?.querySelector('#menuButton');
+    const layer = this.rootEl?.querySelector('#toolsLayer');
+    const menu = this.rootEl?.querySelector('#moreTools');
+    const more = this.rootEl?.querySelector('#menuButton');
     const bar = panel?.querySelector('.hcx-tools');
     if (!panel || !layer || !menu || !more || !bar) return;
     if (!layer.hidden) {

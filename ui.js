@@ -7,7 +7,7 @@
  * - 旧版 1.2.1 独立卡 / 手动绑定普通卡（writable === false）：自动保持优雅只读保护（「修士命卷」+「红尘名册」），
  *   绝不与旧卡双结算，同时完整继承 0.1.1 全部边界修复与回归保障。
  */
-const HCX_EXT_VERSION = '2.0.17';
+const HCX_EXT_VERSION = '2.0.18';
 const HCX_GITHUB_REPO = 'https://github.com/Flash2Livve/SillyTavern-HongChenXianLu';
 const HCX_REMOTE_MANIFEST = 'https://raw.githubusercontent.com/Flash2Livve/SillyTavern-HongChenXianLu/main/manifest.json';
 const HCX_REMOTE_COMMIT = 'https://api.github.com/repos/Flash2Livve/SillyTavern-HongChenXianLu/commits/main';
@@ -231,7 +231,7 @@ export class WenxianYudieUI {
             `<div class="hcx-brand">` +
               `<span class="hcx-seal-mini" aria-hidden="true">问仙</span>` +
               `<div class="hcx-title-wrap">` +
-                `<div class="hcx-title-line"><h2 class="hcx-title">问仙玉牒</h2><button type="button" class="hcx-ver-pill" data-hcx-act="check-update" title="点击检查最新版本并一键更新">v2.0.17</button></div>` +
+                `<div class="hcx-title-line"><h2 class="hcx-title">问仙玉牒</h2><button type="button" class="hcx-ver-pill" data-hcx-act="check-update" title="点击检查最新版本并一键更新">v2.0.18</button></div>` +
                 `<span class="hcx-sub">天字第壹号 · 红尘道侣命卷</span>` +
               `</div>` +
             `</div>` +
@@ -1180,20 +1180,26 @@ export class WenxianYudieUI {
   async checkExtensionUpdate() {
     this.renderUpdateBanner({ text: '正在连接 GitHub 检查最新版本（当前 v' + HCX_EXT_VERSION + '）…' });
     try {
-      const res = await fetch(HCX_REMOTE_MANIFEST + '?t=' + Date.now(), { cache: 'no-store' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const remoteManifest = await res.json();
-      const remoteVer = String(remoteManifest?.version || '').trim() || HCX_EXT_VERSION;
+      let commitFull = '';
       let commitShort = '';
       let commitMsg = '';
       try {
         const cres = await fetch(HCX_REMOTE_COMMIT, { cache: 'no-store' });
         if (cres.ok) {
           const cj = await cres.json();
-          commitShort = String(cj?.sha || '').slice(0, 7);
+          commitFull = String(cj?.sha || '').trim();
+          commitShort = commitFull.slice(0, 7);
           commitMsg = String(cj?.commit?.message || '').split('\n')[0].slice(0, 42);
         }
       } catch {}
+      // 优先按具体 commit sha 拉取 manifest.json，彻底绕过 raw.githubusercontent.com 5 分钟 CDN 缓存
+      const manifestUrl = commitFull
+        ? ('https://raw.githubusercontent.com/Flash2Livve/SillyTavern-HongChenXianLu/' + commitFull + '/manifest.json')
+        : (HCX_REMOTE_MANIFEST + '?t=' + Date.now());
+      const res = await fetch(manifestUrl, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const remoteManifest = await res.json();
+      const remoteVer = String(remoteManifest?.version || '').trim() || HCX_EXT_VERSION;
       const diff = compareSemver(remoteVer, HCX_EXT_VERSION);
       const pill = this.rootEl?.querySelector('.hcx-ver-pill');
       if (pill) pill.classList.toggle('has-update', diff > 0);
@@ -1224,7 +1230,7 @@ export class WenxianYudieUI {
   }
 
   async runExtensionUpdate(targetVer = '') {
-    this.renderUpdateBanner({ text: '正在请求酒馆拉取最新扩展代码，请稍候…' });
+    this.renderUpdateBanner({ text: '正在定位扩展安装目录并请求酒馆拉取更新，请稍候…' });
     const getHeaders = () => {
       try {
         if (typeof window.SillyTavern?.getContext === 'function') {
@@ -1235,19 +1241,68 @@ export class WenxianYudieUI {
       } catch {}
       return { 'Content-Type': 'application/json' };
     };
-    let folderGuess = 'third-party/SillyTavern-HongChenXianLu';
+    const headers = getHeaders();
+    const tries = [];
+    const seen = new Set();
+    const pushTry = (extensionName, global) => {
+      const name = String(extensionName || '').trim();
+      if (!name) return;
+      const key = `${name}|${global ? 1 : 0}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      tries.push({ extensionName: name, global: Boolean(global) });
+    };
+
+    // 1. 优先调用酒馆 /api/extensions/discover 精准获取当前插件的真实目录名与作用域（local/global）
     try {
-      const m = String(import.meta.url || '').match(/\/scripts\/extensions\/(.+?)\/ui\.js(?:[?#]|$)/i);
-      if (m && m[1]) folderGuess = decodeURIComponent(m[1]);
+      const dres = await fetch('/api/extensions/discover', { headers });
+      if (dres.ok) {
+        const list = await dres.json();
+        if (Array.isArray(list)) {
+          const hit = list.find((it) => {
+            const n = String(it?.name || '');
+            const dn = String(it?.display_name || '');
+            return dn.includes('问仙玉牒') || /HongChenXianLu/i.test(n);
+          });
+          if (hit && hit.name) {
+            const isGlobal = hit.type === 'global';
+            const rawName = String(hit.name);
+            const shortName = rawName.replace(/^third-party\//i, '');
+            pushTry(rawName, isGlobal);
+            pushTry(shortName, isGlobal);
+            pushTry(rawName, !isGlobal);
+            pushTry(shortName, !isGlobal);
+          }
+        }
+      }
     } catch {}
-    const candidates = [...new Set([folderGuess, 'third-party/SillyTavern-HongChenXianLu', 'SillyTavern-HongChenXianLu'])];
+
+    // 2. 兜底从 import.meta.url 解析目录名（兼容 /scripts/extensions/ 与 /extensions/）
+    try {
+      const m = String(import.meta.url || '').match(/\/(?:scripts\/)?extensions\/(.+?)\/ui\.js(?:[?#]|$)/i);
+      if (m && m[1]) {
+        const guessed = decodeURIComponent(m[1]);
+        const shortGuess = guessed.replace(/^third-party\//i, '');
+        pushTry(guessed, false);
+        pushTry(shortGuess, false);
+        pushTry(guessed, true);
+        pushTry(shortGuess, true);
+      }
+    } catch {}
+
+    // 3. 常见默认名兜底
+    for (const n of ['third-party/SillyTavern-HongChenXianLu', 'SillyTavern-HongChenXianLu']) {
+      pushTry(n, false);
+      pushTry(n, true);
+    }
+
     let lastErr = '';
-    for (const extName of candidates) {
+    for (const payload of tries) {
       try {
         const res = await fetch('/api/extensions/update', {
           method: 'POST',
-          headers: getHeaders(),
-          body: JSON.stringify({ extensionName: extName, global: false }),
+          headers,
+          body: JSON.stringify(payload),
         });
         if (res.ok) {
           const data = await res.json().catch(() => ({}));
@@ -1266,7 +1321,7 @@ export class WenxianYudieUI {
       }
     }
     this.renderUpdateBanner({
-      text: '当前宿主不支持扩展内静默拉取（' + (lastErr || '接口不可用') + '），请到酒馆「扩展 → 管理扩展」中点击「问仙玉牒」的更新按钮。',
+      text: '自动拉取失败（' + (lastErr || '接口不可用') + '），请到酒馆「扩展 → 管理扩展」中点击「问仙玉牒」的更新按钮。',
       actions: [{
         label: '复制仓库地址',
         onClick: () => {

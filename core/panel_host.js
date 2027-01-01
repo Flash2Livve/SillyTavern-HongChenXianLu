@@ -669,8 +669,15 @@ export async function mountPanelHost({
   iframe.setAttribute('data-hcx-panel', panelKey);
   iframe.setAttribute('title', bundle.title || panelKey);
   iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-modals');
+  const computeOpeningInlineHeight = () => {
+    const vh = typeof window !== 'undefined' ? (window.innerHeight || 800) : 800;
+    const vw = typeof window !== 'undefined' ? (window.innerWidth || 1024) : 1024;
+    if (vw <= 767) return Math.max(520, Math.min(Math.round(vh * 0.72), 680));
+    return Math.max(640, Math.min(Math.round(vh * 0.78), 780));
+  };
+  const initialInlineH = panelKey === 'opening' ? computeOpeningInlineHeight() : 220;
   if (mode === 'inline') {
-    iframe.style.height = panelKey === 'opening' ? '680px' : '220px';
+    iframe.style.height = `${initialInlineH}px`;
   }
   iframe.srcdoc = finalHtml;
 
@@ -689,13 +696,21 @@ export async function mountPanelHost({
   let heightTimer = null;
   let loadTimeout = null;
   let expandTimer = null;
-  let lastAppliedHeight = panelKey === 'opening' ? 680 : 220;
+  let lastAppliedHeight = initialInlineH;
   let heightBurstStart = 0;
   let heightBurstCount = 0;
   let heightLoopGuarded = false;
 
   const syncInlineHeightNow = () => {
     if (destroyed || mode !== 'inline' || heightLoopGuarded) return;
+    if (panelKey === 'opening') {
+      const targetH = computeOpeningInlineHeight();
+      if (Math.abs(targetH - lastAppliedHeight) >= 6) {
+        lastAppliedHeight = targetH;
+        iframe.style.height = `${targetH}px`;
+      }
+      return;
+    }
     try {
       const doc = iframe.contentDocument;
       if (!doc || !doc.body) return;

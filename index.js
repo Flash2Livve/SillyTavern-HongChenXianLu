@@ -41,18 +41,30 @@ export class WenxianYudieController {
     this.floorMounter = null;
 
     this.started = false;
+    this.starting = false;
     this.disposed = false;
     this.isTargetActive = false;
     this.currentCardInfo = null;
     this.currentChatKey = '';
     this.lastContextEvalAt = 0;
 
+    // P0 防递归重入与部分注册回滚状态机
     this.globalEventsRegistered = false;
+    this.registeringGlobalEvents = false;
+    this.pendingGlobalSyncSwitch = false;
+    this.registeringTargetEvents = false;
+    this.pendingTargetSyncEvents = [];
+    this.evaluatingContext = false;
+    this.pendingEvalReason = null;
+    this.reentrantEvalDepth = 0;
+
     this.globalEventCleanups = [];
     this.menuCleanups = [];
     this.targetCleanups = [];
 
     this.retryTimers = new Set();
+    this.openingProbeTimers = new Set();
+    this.contextProbeTimers = new Set();
     this.msgDebounceTimer = null;
     this.bootWaitTimer = null;
     this.bootWaitAttempts = 0;
@@ -141,31 +153,39 @@ export class WenxianYudieController {
   }
 
   start() {
-    if (this.started || this.disposed) return this;
+    if (this.started || this.starting || this.disposed) return this;
+    this.starting = true;
     this.started = true;
-    const env = detectRuntimeEnv();
-    recordBootTrace('boot_start', `iOS=${env.isIOS} Tauri=${env.isTauri} vw=${typeof window !== 'undefined' ? window.innerWidth : 0}`);
-    this.diagnostics.setStage(
-      'boot_start',
-      `iOS=${env.isIOS} Tauri=${env.isTauri} mobile=${env.isTouchMobile} narrow=${env.isNarrowViewport} zeroTouch=${env.defaultZeroTouchBoot} textOnly=${this.textOnlyNoImages}`
-    );
-    this.mountExtensionMenuEntry();
-    this.registerGlobalListeners();
-    this.evaluateContext('init');
+    try {
+      const env = detectRuntimeEnv();
+      recordBootTrace('boot_start', `iOS=${env.isIOS} Tauri=${env.isTauri} vw=${typeof window !== 'undefined' ? window.innerWidth : 0}`);
+      this.diagnostics.setStage(
+        'boot_start',
+        `iOS=${env.isIOS} Tauri=${env.isTauri} mobile=${env.isTouchMobile} narrow=${env.isNarrowViewport} zeroTouch=${env.defaultZeroTouchBoot} textOnly=${this.textOnlyNoImages}`
+      );
+      this.mountExtensionMenuEntry();
+      this.registerGlobalListeners();
+      this.evaluateContext('init');
 
-    if (typeof window !== 'undefined' && !this.globalEventsRegistered) {
-      const onWinLoad = () => {
-        if (this.disposed) return;
-        this.mountExtensionMenuEntry();
-        this.registerGlobalListeners();
-        if (this.globalEventsRegistered) this.evaluateContext('window_load');
-      };
-      window.addEventListener('load', onWinLoad, { once: true });
-      this.windowLoadCleanup = () => {
-        try {
-          window.removeEventListener('load', onWinLoad);
-        } catch {}
-      };
+      // TauriTavern 路由/角色数据有时在启动后短延迟才挂载，仅做 2 次有界复核，绝不轮询死循环
+      this.scheduleBoundedContextProbe('boot_probe');
+
+      if (typeof window !== 'undefined' && !this.globalEventsRegistered) {
+        const onWinLoad = () => {
+          if (this.disposed) return;
+          this.mountExtensionMenuEntry();
+          this.registerGlobalListeners();
+          if (this.globalEventsRegistered) this.evaluateContext('window_load');
+        };
+        window.addEventListener('load', onWinLoad, { once: true });
+        this.windowLoadCleanup = () => {
+          try {
+            window.removeEventListener('load', onWinLoad);
+          } catch {}
+        };
+      }
+    } finally {
+      this.starting = false;
     }
 
     return this;
@@ -174,6 +194,68 @@ export class WenxianYudieController {
   clearRetryTimers() {
     for (const id of this.retryTimers) clearTimeout(id);
     this.retryTimers.clear();
+  }
+
+  clearOpeningProbeTimers() {
+    for (const id of this.openingProbeTimers) clearTimeout(id);
+    this.openingProbeTimers.clear();
+  }
+
+  clearContextProbeTimers() {
+    for (const id of this.contextProbeTimers) clearTimeout(id);
+    this.contextProbeTimers.clear();
+  }
+
+  scheduleBoundedContextProbe(reason = 'probe') {
+    this.clearContextProbeTimers();
+    for (const delay of [260, 900]) {
+      const id = setTimeout(() => {
+        this.contextProbeTimers.delete(id);
+        if (this.disposed) return;
+        if (!this.globalEventsRegistered) this.registerGlobalListeners();
+        const info = this.bridge.identifyCurrentCard();
+        const tk = this.bridge.captureToken();
+        const key = `${tk.charKey}::${tk.chatId}::${info.mode || ''}`;
+        if ((info.matched && (!this.isTargetActive || key !== this.currentChatKey)) || (!info.matched && this.isTargetActive)) {
+          this.evaluateContext(`${reason}:${delay}`);
+        } else if (this.isTargetActive && this.currentCardInfo?.writable && !this.floorMounter) {
+          this.ensureOpeningFloorEntryOnce();
+        }
+      }, delay);
+      this.contextProbeTimers.add(id);
+    }
+  }
+
+  ensureOpeningFloorEntryOnce() {
+    if (!this.isTargetActive || !this.currentCardInfo?.writable || this.disposed) return false;
+    if (!this.floorMounter) {
+      this.startFloorMounter({ observeMutations: false, openingOnly: true });
+    } else if (typeof this.floorMounter.scanOpeningOnly === 'function') {
+      this.floorMounter.scanOpeningOnly();
+    }
+    const mounted = Boolean(
+      typeof document !== 'undefined' &&
+      document.querySelector(
+        '.hcx-floor-host[data-hcx-kind="opening"] [data-hcx-opening-static], .hcx-floor-host[data-hcx-kind="opening"] iframe[data-hcx-panel="opening"]'
+      )
+    );
+    return mounted;
+  }
+
+  scheduleOpeningFloorEntry() {
+    this.clearOpeningProbeTimers();
+    if (!this.isTargetActive || !this.currentCardInfo?.writable || this.disposed) return;
+    if (this.ensureOpeningFloorEntryOnce()) return;
+    for (const delay of [120, 500, 1200]) {
+      const id = setTimeout(() => {
+        this.openingProbeTimers.delete(id);
+        if (!this.isTargetActive || this.disposed) return;
+        if (this.ensureOpeningFloorEntryOnce()) {
+          this.clearOpeningProbeTimers();
+        }
+      }, delay);
+      this.openingProbeTimers.add(id);
+    }
   }
 
   scheduleLimitedRetry(reason) {
@@ -199,6 +281,15 @@ export class WenxianYudieController {
     }
   }
 
+  rollbackCleanups(cleanups) {
+    for (let i = cleanups.length - 1; i >= 0; i--) {
+      try {
+        cleanups[i]();
+      } catch {}
+    }
+    cleanups.length = 0;
+  }
+
   bindEventSource(source, eventName, handler, bucket, metricKey) {
     if (!source || !eventName) return false;
     if (typeof source.on === 'function') {
@@ -217,7 +308,8 @@ export class WenxianYudieController {
   }
 
   registerGlobalListeners() {
-    if (this.globalEventsRegistered || this.disposed) return;
+    // P0 根治：独立注册中保护，防止 TauriTavern EventEmitter.on 同步回放回调引发无限递归 (Maximum call stack size exceeded)
+    if (this.globalEventsRegistered || this.registeringGlobalEvents || this.disposed) return;
     const ctx = this.bridge.getStContext();
     const es = ctx?.eventSource;
     const et = ctx?.eventTypes || ctx?.event_types || {};
@@ -241,43 +333,122 @@ export class WenxianYudieController {
       this.bootWaitTimer = null;
     }
 
+    this.registeringGlobalEvents = true;
+    this.pendingGlobalSyncSwitch = false;
+    const stagedCleanups = [];
+    let registeredOk = false;
+
     const onContextSwitch = () => {
       if (this.disposed) return;
+      if (this.registeringGlobalEvents) {
+        // 注册过程中收到宿主同步回放回调：先登记，等整组注册完成后再统一延迟处理，绝不递归重入！
+        this.pendingGlobalSyncSwitch = true;
+        return;
+      }
       this.evaluateContext('context_switch');
+      this.scheduleBoundedContextProbe('switch_probe');
+    };
+
+    const onMessageRendered = () => {
+      if (this.disposed) return;
+      if (this.registeringGlobalEvents) {
+        this.pendingGlobalSyncSwitch = true;
+        return;
+      }
+      // 仅在尚未激活、上下文变化或首楼开局入口尚未挂出时轻量检查，绝不随普通消息渲染刷屏
+      if (!this.isTargetActive) {
+        const info = this.bridge.identifyCurrentCard();
+        if (info.matched) this.evaluateContext('message_rendered_activate');
+      } else if (this.currentCardInfo?.writable) {
+        const hasOpenHost =
+          typeof document !== 'undefined' &&
+          Boolean(document.querySelector('.hcx-floor-host[data-hcx-kind="opening"]:not([data-hcx-mounted])'));
+        if (hasOpenHost) this.ensureOpeningFloorEntryOnce();
+      }
     };
 
     const switchEvents = Array.from(
       new Set([
         et.CHAT_CHANGED || 'chat_id_changed',
+        'chat_changed',
         et.CHAT_LOADED || 'chatLoaded',
+        et.CHARACTER_SELECTED || 'character_selected',
         et.CHARACTER_PAGE_LOADED || 'character_page_loaded',
         et.GROUP_UPDATED || 'group_updated',
         et.APP_READY || 'app_ready',
       ])
     );
 
-    let boundCount = 0;
-    for (const ev of switchEvents) {
-      if (this.bindEventSource(es, ev, onContextSwitch, this.globalEventCleanups, 'globalListeners')) {
+    try {
+      let boundCount = 0;
+      for (const ev of switchEvents) {
+        if (this.bindEventSource(es, ev, onContextSwitch, stagedCleanups, 'globalListeners')) {
+          boundCount += 1;
+        }
+      }
+      const msgRenderedEv = et.MESSAGE_RENDERED || 'message_rendered';
+      if (this.bindEventSource(es, msgRenderedEv, onMessageRendered, stagedCleanups, 'globalListeners')) {
         boundCount += 1;
       }
+      if (typeof window !== 'undefined') {
+        const onRouteChange = () => {
+          if (this.disposed || this.registeringGlobalEvents) return;
+          this.scheduleBoundedContextProbe('route_change');
+        };
+        window.addEventListener('hashchange', onRouteChange);
+        window.addEventListener('popstate', onRouteChange);
+        stagedCleanups.push(() => {
+          try {
+            window.removeEventListener('hashchange', onRouteChange);
+            window.removeEventListener('popstate', onRouteChange);
+          } catch {}
+        });
+      }
+
+      if (boundCount > 0) {
+        this.globalEventCleanups.push(...stagedCleanups);
+        stagedCleanups.length = 0;
+        this.globalEventsRegistered = true;
+        registeredOk = true;
+        this.diagnostics.setStage('listeners_bound', `global=${boundCount}`);
+      } else {
+        this.rollbackCleanups(stagedCleanups);
+      }
+    } catch (err) {
+      // 部分注册失败必须全部回滚清理，防止重复监听和事件泄漏
+      this.rollbackCleanups(stagedCleanups);
+      this.globalEventsRegistered = false;
+      this.diagnostics.recordFailure('global_listeners', 'boot', String(err?.message || err));
+      recordBootTrace('global_listeners_error', String(err?.message || err));
+    } finally {
+      this.registeringGlobalEvents = false;
     }
-    if (boundCount > 0) {
-      this.globalEventsRegistered = true;
-      this.diagnostics.setStage('listeners_bound', `global=${boundCount}`);
+
+    // 注册过程中若捕获到同步回放事件，延迟到本轮注册完成且释放锁后统一处理一次（start() 内部已紧跟 evaluateContext('init')，无需重复跑）
+    if (registeredOk && this.pendingGlobalSyncSwitch) {
+      this.pendingGlobalSyncSwitch = false;
+      if (!this.starting) {
+        Promise.resolve().then(() => {
+          if (!this.disposed) this.evaluateContext('deferred_sync_switch');
+        });
+      }
     }
   }
 
   registerTargetListeners() {
+    if (this.registeringTargetEvents || this.disposed) return;
     this.releaseTargetListeners();
     const ctx = this.bridge.getStContext();
     const es = ctx?.eventSource;
     const et = ctx?.eventTypes || ctx?.event_types || {};
 
+    this.registeringTargetEvents = true;
+    this.pendingTargetSyncEvents = [];
+    const stagedCleanups = [];
+
     const scheduleBgRefresh = (evName, { scanFloors = false, retry = false } = {}) => {
       if (!this.isTargetActive || this.disposed) return;
       const safeBoot = this.getSafeBootFlags();
-      // iOS 零侵入模式：玉佩未打开时后台彻底静默，绝不随宿主高频消息事件反复读档或扫 DOM
       if (safeBoot.zeroTouchBoot && !this.ui?.isOpen?.()) {
         return;
       }
@@ -291,98 +462,127 @@ export class WenxianYudieController {
       }, 220);
     };
 
-    const onGenStart = () => {
+    const runTargetAction = (kind, evName = '') => {
       if (!this.isTargetActive || this.disposed) return;
-      this.clearRetryTimers();
-      this.bridge.setGenerating(true);
-      const safeBoot = this.getSafeBootFlags();
-      if (!safeBoot.zeroTouchBoot || this.ui?.isOpen?.()) {
-        this.refreshState('generation_started');
-      }
-    };
-
-    const onGenEnd = () => {
-      if (!this.isTargetActive || this.disposed) return;
-      this.bridge.setGenerating(false);
-      scheduleBgRefresh('generation_ended', { scanFloors: true, retry: true });
-    };
-
-    const onMessageChanged = (evName) => () => {
-      if (!this.isTargetActive || this.disposed) return;
-      this.bridge.setGenerating(false);
-      if (
-        evName === 'message_deleted' ||
-        evName === (et.MESSAGE_DELETED || 'message_deleted') ||
-        evName === 'message_swipe_deleted' ||
-        evName === (et.MESSAGE_SWIPE_DELETED || 'message_swipe_deleted')
-      ) {
-        this.bridge.purgeDeletedFloorGachaDrafts?.();
-      }
-      // 跳过高噪声的纯重绘事件在零侵入后台触发；桌面端同样合并防抖避免流式风暴
-      const isRecv = evName === 'message_received' || evName === (et.MESSAGE_RECEIVED || 'message_received');
-      if (evName === 'message_updated' || evName === (et.MESSAGE_UPDATED || 'message_updated')) {
-        scheduleBgRefresh(evName, { scanFloors: false, retry: false });
+      if (kind === 'gen_start') {
+        this.clearRetryTimers();
+        this.bridge.setGenerating(true);
+        const safeBoot = this.getSafeBootFlags();
+        if (!safeBoot.zeroTouchBoot || this.ui?.isOpen?.()) {
+          this.refreshState('generation_started');
+        }
         return;
       }
-      const safeBoot = this.getSafeBootFlags();
-      if (safeBoot.zeroTouchBoot && !this.ui?.isOpen?.()) return;
-      this.refreshState(evName);
-      this.floorMounter?.scheduleScan?.(120);
-      if (isRecv) this.scheduleLimitedRetry(evName);
-    };
-
-    this.bindEventSource(es, et.GENERATION_STARTED || 'generation_started', onGenStart, this.targetCleanups, 'targetListeners');
-    this.bindEventSource(es, et.GENERATION_ENDED || 'generation_ended', onGenEnd, this.targetCleanups, 'targetListeners');
-    this.bindEventSource(es, et.GENERATION_STOPPED || 'generation_stopped', onGenEnd, this.targetCleanups, 'targetListeners');
-
-    const msgEvents = Array.from(
-      new Set([
-        et.MESSAGE_RECEIVED || 'message_received',
-        et.MESSAGE_SWIPED || 'message_swiped',
-        et.MESSAGE_DELETED || 'message_deleted',
-        et.MESSAGE_EDITED || 'message_edited',
-        et.MESSAGE_UPDATED || 'message_updated',
-        et.MESSAGE_SWIPE_DELETED || 'message_swipe_deleted',
-      ])
-    );
-
-    for (const ev of msgEvents) {
-      this.bindEventSource(es, ev, onMessageChanged(ev), this.targetCleanups, 'targetListeners');
-    }
-
-    const th = this.bridge.getTavernHelper();
-    const mvu = this.bridge.getMvuApi();
-    const hostWin = typeof window !== 'undefined' ? window : {};
-    const evOn = hostWin.eventOn || th?.eventOn;
-    const evRemove = hostWin.eventRemoveListener || th?.eventRemoveListener;
-
-    if (typeof evOn === 'function') {
-      const varEvents = ['mag_variable_update_ended', 'variable_update_ended'];
-      const mvuEv = mvu?.events?.VARIABLE_UPDATE_ENDED;
-      if (mvuEv && !varEvents.includes(mvuEv)) varEvents.push(mvuEv);
-
-      const onVarUpdated = () => {
-        if (!this.isTargetActive || this.disposed) return;
+      if (kind === 'gen_end') {
+        this.bridge.setGenerating(false);
+        scheduleBgRefresh('generation_ended', { scanFloors: true, retry: true });
+        return;
+      }
+      if (kind === 'var_updated') {
         this.clearRetryTimers();
         this.bridge.setGenerating(false);
         const safeBoot = this.getSafeBootFlags();
         if (safeBoot.zeroTouchBoot && !this.ui?.isOpen?.()) return;
         this.refreshState('mvu_variable_updated');
-      };
+        return;
+      }
+      if (kind === 'msg_changed') {
+        this.bridge.setGenerating(false);
+        if (
+          evName === 'message_deleted' ||
+          evName === (et.MESSAGE_DELETED || 'message_deleted') ||
+          evName === 'message_swipe_deleted' ||
+          evName === (et.MESSAGE_SWIPE_DELETED || 'message_swipe_deleted')
+        ) {
+          this.bridge.purgeDeletedFloorGachaDrafts?.();
+        }
+        const isRecv = evName === 'message_received' || evName === (et.MESSAGE_RECEIVED || 'message_received');
+        if (evName === 'message_updated' || evName === (et.MESSAGE_UPDATED || 'message_updated')) {
+          scheduleBgRefresh(evName, { scanFloors: false, retry: false });
+          return;
+        }
+        const safeBoot = this.getSafeBootFlags();
+        if (safeBoot.zeroTouchBoot && !this.ui?.isOpen?.()) return;
+        this.refreshState(evName);
+        this.floorMounter?.scheduleScan?.(120);
+        if (isRecv) this.scheduleLimitedRetry(evName);
+      }
+    };
 
-      for (const nm of varEvents) {
-        try {
+    const guardTarget = (kind, evName = '') => () => {
+      if (!this.isTargetActive || this.disposed) return;
+      if (this.registeringTargetEvents) {
+        // 屏蔽注册瞬间同步回放回调，延迟到注册完成释放锁后再统一处理
+        this.pendingTargetSyncEvents.push([kind, evName]);
+        return;
+      }
+      runTargetAction(kind, evName);
+    };
+
+    try {
+      this.bindEventSource(es, et.GENERATION_STARTED || 'generation_started', guardTarget('gen_start'), stagedCleanups, 'targetListeners');
+      this.bindEventSource(es, et.GENERATION_ENDED || 'generation_ended', guardTarget('gen_end'), stagedCleanups, 'targetListeners');
+      this.bindEventSource(es, et.GENERATION_STOPPED || 'generation_stopped', guardTarget('gen_end'), stagedCleanups, 'targetListeners');
+
+      const msgEvents = Array.from(
+        new Set([
+          et.MESSAGE_RECEIVED || 'message_received',
+          et.MESSAGE_SWIPED || 'message_swiped',
+          et.MESSAGE_DELETED || 'message_deleted',
+          et.MESSAGE_EDITED || 'message_edited',
+          et.MESSAGE_UPDATED || 'message_updated',
+          et.MESSAGE_SWIPE_DELETED || 'message_swipe_deleted',
+        ])
+      );
+
+      for (const ev of msgEvents) {
+        this.bindEventSource(es, ev, guardTarget('msg_changed', ev), stagedCleanups, 'targetListeners');
+      }
+
+      const th = this.bridge.getTavernHelper();
+      const mvu = this.bridge.getMvuApi();
+      const hostWin = typeof window !== 'undefined' ? window : {};
+      const evOn = hostWin.eventOn || th?.eventOn;
+      const evRemove = hostWin.eventRemoveListener || th?.eventRemoveListener;
+
+      if (typeof evOn === 'function') {
+        const varEvents = ['mag_variable_update_ended', 'variable_update_ended'];
+        const mvuEv = mvu?.events?.VARIABLE_UPDATE_ENDED;
+        if (mvuEv && !varEvents.includes(mvuEv)) varEvents.push(mvuEv);
+
+        const onVarUpdated = guardTarget('var_updated');
+        for (const nm of varEvents) {
           const handle = evOn(nm, onVarUpdated);
           this.metrics.targetListeners += 1;
-          this.targetCleanups.push(() => {
+          stagedCleanups.push(() => {
             try {
               if (handle && typeof handle.stop === 'function') handle.stop();
               else if (typeof evRemove === 'function') evRemove(nm, onVarUpdated);
             } catch {}
             this.metrics.targetListeners = Math.max(0, this.metrics.targetListeners - 1);
           });
-        } catch {}
+        }
       }
+
+      this.targetCleanups.push(...stagedCleanups);
+      stagedCleanups.length = 0;
+    } catch (err) {
+      // 目标卡监听部分注册失败时立即全回滚，防重复监听与事件泄漏
+      this.rollbackCleanups(stagedCleanups);
+      this.diagnostics.recordFailure('target_listeners', 'activate', String(err?.message || err));
+      recordBootTrace('target_listeners_error', String(err?.message || err));
+    } finally {
+      this.registeringTargetEvents = false;
+    }
+
+    if (this.pendingTargetSyncEvents.length > 0) {
+      const queued = this.pendingTargetSyncEvents.splice(0, this.pendingTargetSyncEvents.length);
+      const last = queued[queued.length - 1];
+      Promise.resolve().then(() => {
+        if (!this.disposed && this.isTargetActive && last) {
+          runTargetAction(last[0], last[1]);
+        }
+      });
     }
   }
 
@@ -526,56 +726,93 @@ export class WenxianYudieController {
 
   evaluateContext(reason = 'check') {
     if (this.disposed) return;
-    if (!this.globalEventsRegistered) this.registerGlobalListeners();
-    this.diagnostics.bump('contextEvaluations');
+    if (this.evaluatingContext) {
+      // 防上下文切换重入递归：合并延迟至本次评估结束后再执行一次
+      this.pendingEvalReason = reason;
+      return;
+    }
+    this.evaluatingContext = true;
+    try {
+      if (!this.globalEventsRegistered && !this.registeringGlobalEvents) {
+        this.registerGlobalListeners();
+      }
+      this.diagnostics.bump('contextEvaluations');
 
-    const info = this.bridge.identifyCurrentCard();
-    const token = this.bridge.captureToken();
-    const nextChatKey = `${token.charKey}::${token.chatId}::${info.mode || ''}`;
+      const info = this.bridge.identifyCurrentCard();
+      const token = this.bridge.captureToken();
+      const nextChatKey = `${token.charKey}::${token.chatId}::${info.mode || ''}`;
 
-    if (!info.matched) {
-      this.deactivate();
-      this.currentChatKey = '';
+      if (!info.matched) {
+        this.deactivate();
+        this.currentChatKey = '';
+        this.updateMenuLabel();
+        return;
+      }
+
+      const now = Date.now();
+      const chatChanged = nextChatKey !== this.currentChatKey;
+      // 同一聊天刚评估过时，跳过宿主连续触发的重复 context_switch（如 chatLoaded + character_page_loaded）
+      if (!chatChanged && this.isTargetActive && reason === 'context_switch' && now - this.lastContextEvalAt < 240) {
+        return;
+      }
+      this.lastContextEvalAt = now;
+      this.currentChatKey = nextChatKey;
+
+      if (!this.isTargetActive) {
+        this.activate(info);
+      } else if (chatChanged) {
+        const safeBoot = this.getSafeBootFlags();
+        recordBootTrace('chat_changed', `${info.mode} zeroTouch=${safeBoot.zeroTouchBoot}`);
+        this.clearRetryTimers();
+        this.clearOpeningProbeTimers();
+        this.bridge.resetChatCache();
+        this.bridge.revokeAssetUrls();
+        this.assets.releaseAll();
+        this.stopFloorMounter();
+        this.ui?.clearChatTransientState();
+        this.ui?.setActive(true, info);
+        if (info.writable) {
+          if (safeBoot.zeroTouchBoot) {
+            // iOS 安全启动：仅在第 0 楼按有界一次性探测放静态「展开开局」按钮，不挂全聊天 MutationObserver
+            this.scheduleOpeningFloorEntry();
+          } else {
+            this.startFloorMounter({ observeMutations: true });
+          }
+        }
+        if (!safeBoot.zeroTouchBoot) this.refreshState(`chat_changed:${reason}`);
+      } else {
+        const safeBoot = this.getSafeBootFlags();
+        this.currentCardInfo = info;
+        this.ui?.setActive(true, info);
+        if (info.writable && safeBoot.zeroTouchBoot) {
+          this.scheduleOpeningFloorEntry();
+        }
+        if (!safeBoot.zeroTouchBoot || this.ui?.isOpen?.()) this.refreshState(reason);
+      }
       this.updateMenuLabel();
-      return;
+    } finally {
+      this.evaluatingContext = false;
+      if (this.pendingEvalReason && !this.disposed && this.reentrantEvalDepth < 4) {
+        const nextReason = this.pendingEvalReason;
+        this.pendingEvalReason = null;
+        this.reentrantEvalDepth += 1;
+        Promise.resolve().then(() => {
+          try {
+            if (!this.disposed) this.evaluateContext(`deferred:${nextReason}`);
+          } finally {
+            this.reentrantEvalDepth = Math.max(0, this.reentrantEvalDepth - 1);
+          }
+        });
+      } else {
+        this.pendingEvalReason = null;
+      }
     }
-
-    const now = Date.now();
-    const chatChanged = nextChatKey !== this.currentChatKey;
-    // 同一聊天刚评估过时，跳过宿主连续触发的重复 context_switch（如 chatLoaded + character_page_loaded）
-    if (!chatChanged && this.isTargetActive && reason === 'context_switch' && now - this.lastContextEvalAt < 240) {
-      return;
-    }
-    this.lastContextEvalAt = now;
-    this.currentChatKey = nextChatKey;
-
-    if (!this.isTargetActive) {
-      this.activate(info);
-    } else if (chatChanged) {
-      const safeBoot = this.getSafeBootFlags();
-      recordBootTrace('chat_changed', `${info.mode} zeroTouch=${safeBoot.zeroTouchBoot}`);
-      this.clearRetryTimers();
-      this.bridge.resetChatCache();
-      this.bridge.revokeAssetUrls();
-      this.assets.releaseAll();
-      this.stopFloorMounter();
-      this.ui?.clearChatTransientState();
-      this.ui?.setActive(true, info);
-      if (info.writable && !safeBoot.zeroTouchBoot) this.startFloorMounter();
-      if (!safeBoot.zeroTouchBoot) this.refreshState(`chat_changed:${reason}`);
-    } else {
-      const safeBoot = this.getSafeBootFlags();
-      this.currentCardInfo = info;
-      this.ui?.setActive(true, info);
-      if (!safeBoot.zeroTouchBoot || this.ui?.isOpen?.()) this.refreshState(reason);
-    }
-    this.updateMenuLabel();
   }
 
-  startFloorMounter({ observeMutations = true } = {}) {
+  startFloorMounter({ observeMutations = true, openingOnly = false } = {}) {
     this.stopFloorMounter();
     if (!this.currentCardInfo?.writable) return;
-    recordBootTrace('floor_mounter_start', `obs=${observeMutations}`);
+    recordBootTrace('floor_mounter_start', `obs=${observeMutations} openingOnly=${openingOnly}`);
     this.floorMounter = createFloorMounter({
       bridge: this.bridge,
       assets: this.assets,
@@ -591,7 +828,7 @@ export class WenxianYudieController {
         if (res?.latest) this.ui?.setReadResult(res.latest);
       },
     });
-    this.floorMounter.start({ observeMutations });
+    this.floorMounter.start({ observeMutations, openingOnly });
   }
 
   stopFloorMounter() {
@@ -642,10 +879,11 @@ export class WenxianYudieController {
     recordBootTrace('listeners_ready', `target=${this.metrics.targetListeners}`);
     this.ui.setActive(true, cardInfo);
 
-    // iOS 零侵入极简启动：进入聊天绝对不自动启动 MutationObserver、不改聊天 DOM、不自动调用读档接口
-    // 用户点击玉佩后再按需读档、打开四步开局页、状态栏、舆图或手动单次扫描正文面板
+    // iOS 安全启动：进入聊天绝对不挂全聊天 MutationObserver、不自动加载完整 iframe、不批量加载图片；
+    // 但会在第 0 楼按有界一次性探测放好静态「展开开局」/「仅补发开局消息」入口，与状态栏和诊断菜单彻底分离
     if (safeBoot.zeroTouchBoot) {
-      recordBootTrace('ios_zero_touch_idle', '0_observer 0_read 0_iframe');
+      if (cardInfo.writable) this.scheduleOpeningFloorEntry();
+      recordBootTrace('ios_zero_touch_idle', '0_observer 0_auto_iframe opening_static_only');
       return;
     }
 
@@ -655,6 +893,7 @@ export class WenxianYudieController {
   }
 
   deactivate() {
+    this.clearOpeningProbeTimers();
     if (!this.isTargetActive && !this.ui && !this.floorMounter) return;
     const wasActive = this.isTargetActive;
     this.isTargetActive = false;
@@ -697,6 +936,8 @@ export class WenxianYudieController {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.clearOpeningProbeTimers();
+    this.clearContextProbeTimers();
     if (this.bootWaitTimer) {
       clearTimeout(this.bootWaitTimer);
       this.bootWaitTimer = null;

@@ -175,16 +175,116 @@ export function createFloorMounter({
     });
   }
 
-  function renderStaticOpeningEntry(rec, { completed = false, daoName = '', statusHint = '' } = {}) {
+  function copyTextSafe(txt) {
+    const val = String(txt ?? '');
+    if (!val) return Promise.resolve(false);
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(val).then(() => true).catch(() => fallbackCopy(val));
+    }
+    return Promise.resolve(fallbackCopy(val));
+  }
+
+  function fallbackCopy(val) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = val;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand && document.execCommand('copy');
+      ta.remove();
+      return Boolean(ok);
+    } catch {
+      return false;
+    }
+  }
+
+  function renderPendingOpeningBar(rec, pendingOpen) {
+    destroyRecordHandle(rec);
+    const daoLabel = pendingOpen.daoName ? `（道号：${pendingOpen.daoName}${pendingOpen.partnerName ? ` · ${pendingOpen.partnerName}` : ''}）` : '';
+    const descText = pendingOpen.error
+      ? `${pendingOpen.summary}（上次原因：${pendingOpen.error}）`
+      : pendingOpen.summary || '第 0 楼已完成开局建档，但聊天中尚未检测到首条开局玩家消息。';
+    withSelfDomMutation(() => {
+      if (rec.fallbackEl) rec.fallbackEl.style.display = 'none';
+      rec.mountBox.innerHTML =
+        `<div class="hcx-floor-shortcut hcx-opening-pending-card" data-hcx-opening-static="pending_resend">` +
+          `<div class="hcx-floor-shortcut-info">` +
+            `<strong>✦ 已完成开局建档 · 待补发开局消息${daoLabel}</strong>` +
+            `<span>${descText}</span>` +
+          `</div>` +
+          `<div class="hcx-floor-shortcut-acts">` +
+            `<button type="button" class="hcx-btn hcx-btn-gold" data-hcx-resend-opening="1">✦ 仅补发开局消息</button>` +
+            `<button type="button" class="hcx-btn" data-hcx-copy-opening="1">复制开局文字</button>` +
+            `<button type="button" class="hcx-btn" data-hcx-expand-opening="1">查看开局书信</button>` +
+          `</div>` +
+        `</div>`;
+      rec.mountBox.onclick = async (e) => {
+        const resendBtn = e.target.closest('[data-hcx-resend-opening]');
+        if (resendBtn) {
+          if (rec.resendingOpening) return;
+          rec.resendingOpening = true;
+          resendBtn.disabled = true;
+          resendBtn.textContent = '正在补发…';
+          try {
+            const res = await bridge.resendPendingOpening?.();
+            if (res?.userMessageAdded) {
+              const latestAfter = await bridge.readLatestState({ force: true });
+              const daoName = latestAfter?.view?.player?.daoName || pendingOpen.daoName || '道友';
+              renderStaticOpeningEntry(rec, {
+                completed: true,
+                daoName,
+                completedNote: res.aiStarted
+                  ? '已补发开局消息且 AI 已开始生成首幕'
+                  : '开局玩家消息已写入聊天；若 AI 尚未回复请直接点重新生成，切勿重复发送',
+              });
+              onStateMutated?.({ ok: true, latest: latestAfter });
+            } else {
+              const nextPend = bridge.getPendingOpening?.() || {
+                ...pendingOpen,
+                error: res?.error || '未确认玩家消息新增',
+              };
+              renderPendingOpeningBar(rec, nextPend);
+            }
+          } catch (err) {
+            const nextPend = bridge.getPendingOpening?.() || {
+              ...pendingOpen,
+              error: err?.message || String(err),
+            };
+            renderPendingOpeningBar(rec, nextPend);
+          } finally {
+            rec.resendingOpening = false;
+          }
+          return;
+        }
+        if (e.target.closest('[data-hcx-copy-opening]')) {
+          const ok = await copyTextSafe(pendingOpen.text);
+          if (typeof window !== 'undefined' && window.toastr?.info) {
+            window.toastr.info(ok ? '已复制开局文字，可直接粘贴发送' : '请点击「查看开局书信」长按复制');
+          }
+          return;
+        }
+        if (e.target.closest('[data-hcx-expand-opening]')) {
+          rec.userExpanded = true;
+          rec.forceExpandOpening = true;
+          mountInteractive(rec.hostEl, rec);
+        }
+      };
+    });
+  }
+
+  function renderStaticOpeningEntry(rec, { completed = false, daoName = '', statusHint = '', completedNote = '' } = {}) {
     destroyRecordHandle(rec);
     withSelfDomMutation(() => {
       if (rec.fallbackEl) rec.fallbackEl.style.display = 'none';
       if (completed) {
+        const sub = completedNote || `当前道号：${daoName || '道友'}（为避免误重建档，首楼开局卷已自动收起）`;
         rec.mountBox.innerHTML =
           `<div class="hcx-floor-shortcut" data-hcx-opening-static="completed">` +
             `<div class="hcx-floor-shortcut-info">` +
               `<strong>✦ 开局问仙卷已完成启程</strong>` +
-              `<span>当前道号：${daoName || '道友'}（为避免误重建档，首楼开局卷已自动收起）</span>` +
+              `<span>${sub}</span>` +
             `</div>` +
             `<div class="hcx-floor-shortcut-acts">` +
               `<button type="button" class="hcx-btn" data-hcx-open="terminal">打开问仙玉牒</button>` +
@@ -399,10 +499,16 @@ export function createFloorMounter({
     const safeFlags = getSafeBootFlags?.() || {};
 
     if (rec.kind === 'opening') {
-      // 首楼未初始化或安全启动：避免重复评估与重复创建开局 iframe
+      // 首楼未初始化 / 已建档未发消息 / 安全启动：幂等判断，绝不重复创建开局 iframe
       if (!rec.forceExpandOpening) {
         const latest = await bridge.readLatestState();
         if (!active || !hostEl.isConnected) return;
+        const pendingOpen = bridge.getPendingOpening?.(latest?.rawStatData || null) || null;
+        if (pendingOpen && pendingOpen.text) {
+          rec.openingState = 'pending_resend';
+          renderPendingOpeningBar(rec, pendingOpen);
+          return;
+        }
         if (isOpeningCompletedRead(latest)) {
           rec.openingState = 'completed_collapsed';
           renderStaticOpeningEntry(rec, { completed: true, daoName: latest.view.player.daoName });
@@ -491,8 +597,14 @@ export function createFloorMounter({
             rec.userExpanded = false;
             rec.forceExpandOpening = false;
             if (rec.kind === 'opening') {
-              rec.openingState = 'static_prompt';
-              renderStaticOpeningEntry(rec, { completed: false });
+              const po = bridge.getPendingOpening?.() || null;
+              if (po && po.text) {
+                rec.openingState = 'pending_resend';
+                renderPendingOpeningBar(rec, po);
+              } else {
+                rec.openingState = 'static_prompt';
+                renderStaticOpeningEntry(rec, { completed: false });
+              }
             } else {
               renderStaticSceneEntry(rec);
             }
@@ -633,9 +745,55 @@ export function createFloorMounter({
     }, delayMs);
   }
 
-  function start({ observeMutations = true } = {}) {
+  /**
+   * 仅针对第 0 楼开局入口执行一次性轻量扫描（不挂 MutationObserver、不触碰正文楼层）：
+   * 优先匹配 .hcx-floor-host[data-hcx-kind="opening"]；若在 TauriTavern 首楼中仅找到第 0 楼消息容器且尚未有开局宿主，
+   * 则在第 0 楼末尾无侵入挂载一个独立静态开局宿主容器，绝不删除原文字。
+   */
+  function scanOpeningOnly() {
+    if (!active) return 0;
+    let found = 0;
+    const root = getScanRoot() || document;
+    const existingHosts = root.querySelectorAll('.hcx-floor-host[data-hcx-kind="opening"]');
+    for (const el of existingHosts) {
+      prepareHostElement(el);
+      found += 1;
+    }
+    if (found > 0) return found;
+
+    // TauriTavern 兜底：若第 0 楼 DOM 存在但未生成 .hcx-floor-host[data-hcx-kind="opening"]，只在第 0 楼末尾放静态入口
+    const ctx = bridge.getStContext?.();
+    const m0 = Array.isArray(ctx?.chat) ? ctx.chat[0] : null;
+    const hasOpeningMark =
+      Boolean(m0 && typeof m0.mes === 'string' && (m0.mes.includes('【红尘问仙开局】') || m0.mes.includes('data-hcx-kind="opening"'))) ||
+      Boolean(bridge.getPendingOpening?.());
+    if (!hasOpeningMark) return 0;
+
+    const floor0El =
+      document.querySelector('.mes[mesid="0"] .mes_text, .mes[mesid="0"], [data-mesid="0"], [data-floor-index="0"]');
+    if (!floor0El) return 0;
+
+    let synth = floor0El.querySelector(':scope > .hcx-floor-host[data-hcx-kind="opening"]');
+    if (!synth) {
+      withSelfDomMutation(() => {
+        synth = document.createElement('div');
+        synth.className = 'hcx-floor-host hcx-floor-host-synth';
+        synth.setAttribute('data-hcx-kind', 'opening');
+        synth.setAttribute('data-hcx-protocol', '2');
+        floor0El.appendChild(synth);
+      });
+    }
+    prepareHostElement(synth);
+    return 1;
+  }
+
+  function start({ observeMutations = true, openingOnly = false } = {}) {
     if (active) return;
     active = true;
+    if (openingOnly) {
+      scanOpeningOnly();
+      return;
+    }
     const chatRoot = getChatContainer();
 
     if (typeof IntersectionObserver === 'function') {
@@ -796,6 +954,7 @@ export function createFloorMounter({
     start,
     stop,
     scanNow,
+    scanOpeningOnly,
     scheduleScan,
     applyTheme,
     syncQuickHide,

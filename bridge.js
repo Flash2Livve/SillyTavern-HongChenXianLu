@@ -12,6 +12,7 @@
 export const EXTENSION_ID = 'hongchen_wenxian_yudie';
 export const PREF_STORAGE_KEY = 'hcx.yudie.prefs.v1';
 export const BINDING_STORAGE_KEY = 'hcx.yudie.manualBindings.v1';
+export const PENDING_OPENING_STORAGE_KEY = 'hcx.yudie.pendingOpening.v1';
 
 export const SECTS = [
   '太虚仙门',
@@ -171,7 +172,9 @@ export function isValidPortraitUrl(url) {
 
 export function getCharacterKey(ctx) {
   if (!ctx || ctx.groupId) return '';
-  const chId = ctx.characterId;
+  const chId = ctx.characterId !== undefined && ctx.characterId !== null && ctx.characterId !== ''
+    ? ctx.characterId
+    : ctx.this_chid;
   if (chId === undefined || chId === null || chId === '') return '';
   const ch = ctx.characters?.[chId];
   if (!ch) return '';
@@ -191,7 +194,9 @@ export function identifyTargetCard(ctx, manualBindings = []) {
   if (!ctx) return { matched: false, writable: false, reason: 'no_context', charKey: '' };
   if (ctx.groupId) return { matched: false, writable: false, reason: 'group_chat', charKey: '' };
 
-  const chId = ctx.characterId;
+  const chId = ctx.characterId !== undefined && ctx.characterId !== null && ctx.characterId !== ''
+    ? ctx.characterId
+    : ctx.this_chid;
   if (chId === undefined || chId === null || chId === '') {
     return { matched: false, writable: false, reason: 'no_character', charKey: '' };
   }
@@ -202,8 +207,12 @@ export function identifyTargetCard(ctx, manualBindings = []) {
 
   const charKey = getCharacterKey(ctx);
   const data = ch.data || ch;
-  const regexScripts = Array.isArray(data?.extensions?.regex_scripts) ? data.extensions.regex_scripts : [];
-  const yudieMeta = data?.extensions?.hc_yudie;
+  const regexScripts = Array.isArray(data?.extensions?.regex_scripts)
+    ? data.extensions.regex_scripts
+    : Array.isArray(ch?.extensions?.regex_scripts)
+      ? ch.extensions.regex_scripts
+      : [];
+  const yudieMeta = data?.extensions?.hc_yudie || ch?.extensions?.hc_yudie;
 
   const hasCompanionMeta =
     Boolean(yudieMeta && typeof yudieMeta === 'object' && yudieMeta.card_id === 'hc-yudie-companion-v2' && Number(yudieMeta.protocol_version) >= 2);
@@ -477,6 +486,77 @@ export function findLatestValidAiFloor(chat) {
   return -1;
 }
 
+export function findLastNonSystemMessageIndex(chat) {
+  if (!Array.isArray(chat) || chat.length === 0) return -1;
+  for (let i = chat.length - 1; i >= 0; i--) {
+    const m = chat[i];
+    if (m && !m.is_system) return i;
+  }
+  return -1;
+}
+
+export function normalizeCompareText(str) {
+  return String(str ?? '')
+    .replace(/\s+/g, '')
+    .replace(/[｜|]/g, '|')
+    .trim();
+}
+
+export function findMatchingUserMessage(chat, expectedText = '', fromIndex = 0) {
+  if (!Array.isArray(chat) || chat.length === 0) return null;
+  const normExpected = normalizeCompareText(expectedText);
+  const start = Math.max(0, Number(fromIndex) || 0);
+  for (let i = chat.length - 1; i >= start; i--) {
+    const m = chat[i];
+    if (!m || m.is_system || !m.is_user) continue;
+    const raw = typeof m.mes === 'string' ? m.mes : '';
+    const normMes = normalizeCompareText(raw);
+    if (!normExpected) {
+      return { index: i, mes: raw };
+    }
+    if (
+      normMes === normExpected ||
+      (normExpected.length >= 12 && normMes.includes(normExpected.slice(0, Math.min(normExpected.length, 48)))) ||
+      (normMes.length >= 12 && normExpected.includes(normMes.slice(0, Math.min(normMes.length, 48))))
+    ) {
+      return { index: i, mes: raw };
+    }
+  }
+  return null;
+}
+
+/**
+ * 兼容已建档但没有发送首条玩家消息的旧存档：
+ * 只读合成一份标准开局叙述文字，绝不改写存档或重抽先天禀赋。
+ */
+export function buildOpeningTextFromStatData(sd) {
+  if (!sd || typeof sd !== 'object' || !sd.主角) return '';
+  const p = sd.主角 || {};
+  const cave = sd.洞府 || {};
+  const people = sd.人脉 && typeof sd.人脉 === 'object' ? Object.values(sd.人脉).filter((x) => x && typeof x === 'object') : [];
+  const lead =
+    people.find((x) => x.姓名 && cave.主殿留宿 && x.姓名 === cave.主殿留宿) ||
+    people.find((x) => x.阵营 === '道侣') ||
+    people[0] ||
+    null;
+
+  const daoName = String(p.道号 || '道友').trim();
+  const origin = String(p.出身 || '红尘散修').trim();
+  const home = String(cave.名称 || '问仙小筑').trim();
+  const loc = String(p.位置 || '问仙灵山·问仙小筑·问仙主殿·1F 迎客议事殿').trim();
+  const talents = Array.isArray(p.先天禀赋) && p.先天禀赋.length ? p.先天禀赋.join('、') : '';
+  const partnerName = lead?.姓名 ? String(lead.姓名).trim() : String(cave.主殿留宿 || '').trim();
+  const bond = lead?.羁绊 ? String(lead.羁绊).trim() : '';
+
+  const parts = [
+    `道号「${daoName}」，${origin}，执掌洞府「${home}」`,
+    talents ? `身负先天禀赋【${talents}】` : '',
+    `此刻身在${loc}`,
+    partnerName ? `与${partnerName}${bond ? `（${bond}）` : ''}开启红尘问仙首幕` : '正式开启红尘问仙首幕',
+  ].filter(Boolean);
+  return `${parts.join('，')}。请基于当前第 0 楼已完成建档的初始设定直接续写开局首幕剧情（无需重复建档或修改初始变量）。`;
+}
+
 export function createHostBridge(customHost = null) {
   const getHost = () => {
     if (customHost) return customHost;
@@ -700,11 +780,20 @@ export function createHostBridge(customHost = null) {
   function captureToken(ctx) {
     const c = ctx || getStContext();
     const chat = Array.isArray(c?.chat) ? c.chat : [];
-    const lastIdx = chat.length - 1;
+    const lastNonSys = findLastNonSystemMessageIndex(chat);
+    const lastIdx = lastNonSys >= 0 ? lastNonSys : chat.length - 1;
     const latestAiIdx = findLatestValidAiFloor(chat);
     const aiMes = latestAiIdx >= 0 ? chat[latestAiIdx] : null;
     const lastMes = lastIdx >= 0 ? chat[lastIdx] : null;
     const swipeId = aiMes ? Number(aiMes.swipe_id ?? 0) : lastMes ? Number(lastMes.swipe_id ?? 0) : -1;
+    let userMsgCount = 0;
+    let aiMsgCount = 0;
+    for (let i = 0; i < chat.length; i++) {
+      const m = chat[i];
+      if (!m || m.is_system) continue;
+      if (m.is_user) userMsgCount += 1;
+      else aiMsgCount += 1;
+    }
     return {
       charKey: getCharacterKey(c),
       groupId: c?.groupId ? String(c.groupId) : '',
@@ -713,6 +802,190 @@ export function createHostBridge(customHost = null) {
       lastMsgId: lastIdx,
       latestAiIdx,
       swipeId,
+      userMsgCount,
+      aiMsgCount,
+    };
+  }
+
+  function readPendingOpeningMap() {
+    try {
+      const raw = getStorage()?.getItem(PENDING_OPENING_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writePendingOpeningMap(mapObj) {
+    try {
+      getStorage()?.setItem(PENDING_OPENING_STORAGE_KEY, JSON.stringify(mapObj || {}));
+    } catch {}
+  }
+
+  function getOpeningKey(tk = null) {
+    const t = tk || captureToken();
+    if (!t.charKey || !t.chatId) return '';
+    return `${t.charKey}::${t.chatId}`;
+  }
+
+  function savePendingOpening(record = {}) {
+    const tk = captureToken();
+    const key = getOpeningKey(tk);
+    if (!key) return null;
+    const text = sanitizeSlashText(record.text || '').trim();
+    if (!text) return null;
+    const map = readPendingOpeningMap();
+    const entry = {
+      id: record.id || `open_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      key,
+      charKey: tk.charKey,
+      chatId: tk.chatId,
+      floorIndex: 0,
+      swipeId: Number(tk.swipeId ?? 0),
+      text,
+      daoName: String(record.daoName || '').trim(),
+      partnerName: String(record.partnerName || '').trim(),
+      routeName: String(record.routeName || '').trim(),
+      summary: String(record.summary || '第 0 楼开局建档已完成，尚待确认或补发首条开局消息。'),
+      status: String(record.status || 'pending_confirm'),
+      error: String(record.error || ''),
+      written: true,
+      userMessageAdded: false,
+      aiStarted: false,
+      isOpening: true,
+      reconstructedFromLegacySave: Boolean(record.reconstructedFromLegacySave),
+      createdAt: Number(record.createdAt || Date.now()),
+      updatedAt: Date.now(),
+    };
+    map[key] = entry;
+    // 最多保留最近 16 个聊天的待发送开局草稿，避免占用 localStorage
+    const entries = Object.entries(map);
+    if (entries.length > 16) {
+      entries.sort((a, b) => (a[1]?.updatedAt || 0) - (b[1]?.updatedAt || 0));
+      while (entries.length > 16) {
+        const [oldKey] = entries.shift();
+        delete map[oldKey];
+      }
+    }
+    writePendingOpeningMap(map);
+    return entry;
+  }
+
+  function clearPendingOpening(targetKey = null) {
+    const key = targetKey || getOpeningKey();
+    if (!key) return;
+    const map = readPendingOpeningMap();
+    if (key in map) {
+      delete map[key];
+      writePendingOpeningMap(map);
+    }
+    if (pendingResend && pendingResend.isOpening && (!targetKey || pendingResend.openingKey === key)) {
+      pendingResend = null;
+      emitPendingResend();
+    }
+  }
+
+  function isOpeningStatDataCompleted(sd) {
+    if (!sd || typeof sd !== 'object' || !sd.主角) return false;
+    if (sd.主角.开局已完成 === true) return true;
+    if (sd.主角.开局已完成 === false) return false;
+    const people = sd.人脉 && typeof sd.人脉 === 'object' ? Object.values(sd.人脉).filter((x) => x && typeof x === 'object') : [];
+    const hasStay = Boolean(String(sd.洞府?.主殿留宿 || '').trim());
+    const hasLedger = Array.isArray(sd.近期流水) && sd.近期流水.length > 0;
+    return people.length > 0 || hasStay || hasLedger;
+  }
+
+  function readFloor0StatDataSync(ctx) {
+    const c = ctx || getStContext();
+    const chat = Array.isArray(c?.chat) ? c.chat : [];
+    const m0 = chat[0];
+    if (m0 && !m0.is_system && Array.isArray(m0.variables)) {
+      const slot = m0.variables[Number(m0.swipe_id ?? 0)];
+      if (slot?.stat_data && classifyWenxianStatData(slot.stat_data) === 'complete') {
+        return slot.stat_data;
+      }
+    }
+    if (lastConfirmed && lastConfirmed.floorIndex === 0 && lastConfirmed.chatId === getChatId(c) && lastConfirmed.charKey === getCharacterKey(c)) {
+      return lastConfirmed.rawStatData || null;
+    }
+    return null;
+  }
+
+  function getPendingOpening(statDataOverride = null) {
+    const ctx = getStContext();
+    const tk = captureToken(ctx);
+    const key = getOpeningKey(tk);
+    if (!key) return null;
+    const chat = Array.isArray(ctx?.chat) ? ctx.chat : [];
+    const map = readPendingOpeningMap();
+    const saved = map[key] || null;
+
+    if (saved) {
+      // 如果聊天里已经有匹配的玩家消息或任意开局后玩家消息，自动确认并清理待补发，防重复发送
+      const matched = findMatchingUserMessage(chat, saved.text, 0);
+      if (matched || tk.userMsgCount > 0) {
+        delete map[key];
+        writePendingOpeningMap(map);
+        return null;
+      }
+      return { ...saved };
+    }
+
+    // 兼容「已经建档但没有发送首条玩家消息的旧存档」：0 条玩家消息 + 第 0 楼已完成建档
+    if (tk.userMsgCount === 0) {
+      const sd = statDataOverride || readFloor0StatDataSync(ctx);
+      if (sd && isOpeningStatDataCompleted(sd)) {
+        const rebuiltText = buildOpeningTextFromStatData(sd);
+        if (rebuiltText) {
+          const leadName = String(sd.洞府?.主殿留宿 || '').trim();
+          return {
+            id: `legacy_open_${tk.chatId}`,
+            key,
+            charKey: tk.charKey,
+            chatId: tk.chatId,
+            floorIndex: 0,
+            swipeId: Number(tk.swipeId ?? 0),
+            text: rebuiltText,
+            daoName: String(sd.主角?.道号 || '').trim(),
+            partnerName: leadName,
+            routeName: '',
+            summary: '检测到第 0 楼已完成开局建档，但聊天中还没有首条玩家消息。可直接「仅补发开局消息」或复制文字发送（不会重复建档或重抽禀赋）。',
+            status: 'legacy_unsent',
+            error: '',
+            written: true,
+            userMessageAdded: false,
+            aiStarted: false,
+            isOpening: true,
+            reconstructedFromLegacySave: true,
+            createdAt: Date.now(),
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+  function getOpeningSendStatus(statDataOverride = null) {
+    const ctx = getStContext();
+    const tk = captureToken(ctx);
+    const chat = Array.isArray(ctx?.chat) ? ctx.chat : [];
+    const sd = statDataOverride || readFloor0StatDataSync(ctx);
+    const written = Boolean(sd && isOpeningStatDataCompleted(sd));
+    const pendingOpening = getPendingOpening(sd);
+    const userMessageAdded = tk.userMsgCount > 0;
+    const firstUserIdx = chat.findIndex((m) => m && !m.is_system && m.is_user);
+    const hasAiAfterUser =
+      firstUserIdx >= 0 &&
+      chat.slice(firstUserIdx + 1).some((m) => m && !m.is_system && !m.is_user);
+    const aiStarted = Boolean(userMessageAdded && (isHostGenerating() || hasAiAfterUser));
+    return {
+      written,
+      userMessageAdded,
+      aiStarted,
+      pendingOpening,
+      userMsgCount: tk.userMsgCount,
+      lastMsgId: tk.lastMsgId,
     };
   }
 
@@ -1500,7 +1773,11 @@ export function createHostBridge(customHost = null) {
   }
 
   /**
-   * 发送剧情消息（带并发防重发 + 等待本轮更新统一锁 + 写入成功后发送失败的「仅补发」兜底）
+   * 发送剧情消息（v2.0.12 三态确认版）：
+   * 1. 严禁使用 latestAiIdx 判断玩家消息是否发送成功。
+   * 2. 分别确认：变量写入(由调用方或前序事务完成)、玩家消息实际新增(chat 新增 is_user 消息)、AI 开始生成(事件/生成态/新增 AI 楼层)。
+   * 3. 发送接口正常返回但聊天中未新增对应玩家消息（静默失败）时，必须进入待确认/待补发状态，并持久化保存开局原文。
+   * 4. 补发前强制检查是否已存在对应玩家消息，杜绝重复发送、重复建档或重新抽取。
    */
   async function executeSend(
     rawText,
@@ -1511,6 +1788,9 @@ export function createHostBridge(customHost = null) {
       expectedSwipeId = null,
       expectedCharKey = null,
       expectedChatId = null,
+      isOpening = false,
+      checkDuplicateUserMsg = false,
+      confirmWaitMs = 420,
     } = {}
   ) {
     const cardInfo = identifyTargetCard(getStContext(), readManualBindings());
@@ -1521,7 +1801,8 @@ export function createHostBridge(customHost = null) {
       throw new Error('回复正在生成中，暂不发送新行动。');
     }
 
-    const tokenNow = captureToken();
+    const ctxBefore = getStContext();
+    const tokenNow = captureToken(ctxBefore);
     if (expectedCharKey && expectedCharKey !== tokenNow.charKey) {
       throw new Error('角色已切换，已取消过期发送。');
     }
@@ -1553,6 +1834,35 @@ export function createHostBridge(customHost = null) {
     const text = sanitizeSlashText(rawText).trim();
     if (!text) throw new Error('行动内容为空，未发送。');
 
+    // 发送前防重检测：开局或显式防重场景下，如果聊天中已经存在对应玩家消息，禁止重复发送
+    const chatBefore = Array.isArray(ctxBefore?.chat) ? ctxBefore.chat : [];
+    if (isOpening || checkDuplicateUserMsg) {
+      const existingUserMsg = findMatchingUserMessage(chatBefore, text, 0);
+      if (existingUserMsg || (isOpening && tokenNow.userMsgCount > 0)) {
+        const userIdx = existingUserMsg ? existingUserMsg.index : chatBefore.findIndex((m) => m && !m.is_system && m.is_user);
+        const hasAiAfter =
+          userIdx >= 0 && chatBefore.slice(userIdx + 1).some((m) => m && !m.is_system && !m.is_user);
+        const aiStarted = Boolean(isHostGenerating() || hasAiAfter);
+        if (isOpening) clearPendingOpening();
+        if (pendingResend && pendingResend.text === text) {
+          pendingResend = null;
+          emitPendingResend();
+        }
+        return {
+          ok: true,
+          alreadySent: true,
+          status: aiStarted ? 'sent_and_generating' : 'user_sent_ai_idle',
+          written: true,
+          userMessageAdded: true,
+          aiStarted,
+          text,
+          message: aiStarted
+            ? '检测到聊天中已存在对应玩家消息且 AI 已响应，已自动跳过重复发送。'
+            : '检测到聊天中已存在对应玩家消息，无需重复发送；若 AI 未回复，请直接点击重新生成。',
+        };
+      }
+    }
+
     if (sendingTextInFlight === text) {
       throw new Error('相同消息正在发送中，已拦截重复发送。');
     }
@@ -1560,6 +1870,101 @@ export function createHostBridge(customHost = null) {
     const th = getTavernHelper();
     const hostWin = getHost();
     const slash = th?.triggerSlash || hostWin?.triggerSlash;
+
+    const beforeLen = chatBefore.length;
+    const beforeUserCount = tokenNow.userMsgCount;
+    const beforeAiCount = tokenNow.aiMsgCount;
+    const openingKey = isOpening ? getOpeningKey(tokenNow) : '';
+
+    // 监听短窗内的 AI 生成开始 / 回复收到信号（严禁仅凭 latestAiIdx 判断玩家消息；屏蔽注册瞬间同步回放事件）
+    let aiEventObserved = false;
+    let aiListenerArmed = false;
+    const tempUnsubs = [];
+    const cleanupTempListeners = () => {
+      aiListenerArmed = false;
+      while (tempUnsubs.length) {
+        const fn = tempUnsubs.pop();
+        try { fn(); } catch {}
+      }
+    };
+    try {
+      const es = ctxBefore?.eventSource;
+      const et = ctxBefore?.eventTypes || ctxBefore?.event_types || {};
+      if (es && typeof es.on === 'function') {
+        const onAi = () => {
+          if (!aiListenerArmed) return;
+          aiEventObserved = true;
+        };
+        for (const ev of [
+          et.GENERATION_STARTED || 'generation_started',
+          et.GENERATION_ENDED || 'generation_ended',
+          et.MESSAGE_RECEIVED || 'message_received',
+        ]) {
+          es.on(ev, onAi);
+          tempUnsubs.push(() => {
+            try {
+              if (typeof es.removeListener === 'function') es.removeListener(ev, onAi);
+              else if (typeof es.off === 'function') es.off(ev, onAi);
+            } catch {}
+          });
+        }
+        aiListenerArmed = true;
+      }
+    } catch {
+      cleanupTempListeners();
+    }
+
+    const inspectAfterSend = () => {
+      const ctxNow = getStContext();
+      const chatNow = Array.isArray(ctxNow?.chat) ? ctxNow.chat : [];
+      const tkNow = captureToken(ctxNow);
+      const matchedNew = findMatchingUserMessage(chatNow, text, beforeLen);
+      const matchedAny = matchedNew || (tkNow.userMsgCount > beforeUserCount ? findMatchingUserMessage(chatNow, text, 0) : null);
+      const userMessageAdded = Boolean(matchedAny || tkNow.userMsgCount > beforeUserCount);
+
+      let hasAiAfterUser = tkNow.aiMsgCount > beforeAiCount;
+      if (!hasAiAfterUser && matchedAny) {
+        hasAiAfterUser = chatNow
+          .slice(matchedAny.index + 1)
+          .some((m) => m && !m.is_system && !m.is_user);
+      }
+      const aiStarted = Boolean(userMessageAdded && (aiEventObserved || isHostGenerating() || hasAiAfterUser));
+      return { userMessageAdded, aiStarted, userMsgIndex: matchedAny?.index ?? -1, lastMsgId: tkNow.lastMsgId };
+    };
+
+    const persistPendingFailure = (statusCode, errMsg) => {
+      const summary =
+        afterWriteSummary ||
+        (isOpening
+          ? '第 0 楼开局建档已完成，但开局消息尚未确认进入聊天。请点「仅补发开局消息」或复制开局文字手动发送，切勿重复建档或重抽。'
+          : '变量变更已完成，仅消息发送未确认。请使用「仅补发消息」，切勿重复执行扣费或抽取。');
+
+      if (isOpening) {
+        const existingOpen = readPendingOpeningMap()[openingKey] || {};
+        savePendingOpening({
+          ...existingOpen,
+          text,
+          summary,
+          status: statusCode,
+          error: errMsg,
+        });
+      }
+
+      pendingResend = {
+        id: `resend_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        text,
+        label,
+        summary,
+        token: tokenNow,
+        error: errMsg,
+        status: statusCode,
+        isOpening: Boolean(isOpening),
+        openingKey,
+        createdAt: Date.now(),
+      };
+      emitPendingResend();
+      return pendingResend;
+    };
 
     sendingTextInFlight = text;
     try {
@@ -1570,30 +1975,107 @@ export function createHostBridge(customHost = null) {
         throw new Error('未检测到酒馆助手 triggerSlash 接口');
       }
       await slash('/send ' + text + '|/trigger');
+
+      // 短窗口轮询确认（不依赖 latestAiIdx）：等待最多 confirmWaitMs 核实玩家消息是否真的进入 chat，以及 AI 是否开始生成
+      let obs = inspectAfterSend();
+      const maxSteps = Math.max(1, Math.min(6, Math.ceil((Number(confirmWaitMs) || 0) / 80)));
+      for (let step = 0; step < maxSteps && (!obs.userMessageAdded || !obs.aiStarted); step++) {
+        await new Promise((r) => setTimeout(r, 75));
+        obs = inspectAfterSend();
+      }
+
+      if (!obs.userMessageAdded) {
+        // 关键修复：发送接口正常返回但聊天中没有新增玩家消息（静默失败）-> 必须进入待确认/待补发状态！
+        const errMsg = '发送接口已返回，但聊天中未检测到新增玩家消息（可能静默失败）。请核对聊天记录，如确实未出现玩家消息，可点「仅补发开局消息」或复制文字手动发送。';
+        const pend = persistPendingFailure('pending_confirm', errMsg);
+        return {
+          ok: false,
+          status: 'pending_confirm',
+          sendSilentFailed: true,
+          written: true,
+          userMessageAdded: false,
+          aiStarted: false,
+          pendingResend: pend,
+          text,
+          error: errMsg,
+        };
+      }
+
+      // 玩家消息已真实写入聊天 -> 立即清除待补发状态，严禁玩家误点重复发送
+      if (isOpening) clearPendingOpening(openingKey);
       if (pendingResend && pendingResend.text === text) {
         pendingResend = null;
         emitPendingResend();
       }
-      return { ok: true, text };
-    } catch (err) {
-      pendingResend = {
-        id: `resend_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+
+      if (!obs.aiStarted) {
+        return {
+          ok: true,
+          status: 'user_sent_ai_idle',
+          written: true,
+          userMessageAdded: true,
+          aiStarted: false,
+          userMsgIndex: obs.userMsgIndex,
+          text,
+          message: '已建档且玩家消息已进入聊天，但尚未检测到 AI 开始回复。请勿重复发送开局文字，可直接点击酒馆的重新生成/触发回复。',
+        };
+      }
+
+      return {
+        ok: true,
+        status: 'sent_and_generating',
+        written: true,
+        userMessageAdded: true,
+        aiStarted: true,
+        userMsgIndex: obs.userMsgIndex,
         text,
-        label,
-        summary: afterWriteSummary || '变量变更已完成，仅消息发送未确认。请使用「仅补发消息」，切勿重复执行扣费或抽取。',
-        token: tokenNow,
-        error: err?.message || String(err),
-        createdAt: Date.now(),
+        message: '已建档、玩家消息已发送且 AI 已开始生成首幕。',
       };
-      emitPendingResend();
-      return { ok: false, sendFailed: true, pendingResend, error: pendingResend.error };
+    } catch (err) {
+      // 即使报错，也先复查一次是否其实已经写入了玩家消息，避免误导重复发送
+      const afterErr = inspectAfterSend();
+      if (afterErr.userMessageAdded) {
+        if (isOpening) clearPendingOpening(openingKey);
+        if (pendingResend && pendingResend.text === text) {
+          pendingResend = null;
+          emitPendingResend();
+        }
+        return {
+          ok: true,
+          status: afterErr.aiStarted ? 'sent_and_generating' : 'user_sent_ai_idle',
+          written: true,
+          userMessageAdded: true,
+          aiStarted: afterErr.aiStarted,
+          userMsgIndex: afterErr.userMsgIndex,
+          text,
+          message: afterErr.aiStarted
+            ? '玩家消息已写入聊天且 AI 已开始响应。'
+            : '玩家消息已写入聊天，仅触发回复时报错。请勿重复发送，直接点击重新生成回复即可。',
+        };
+      }
+
+      const errMsg = err?.message || String(err);
+      const pend = persistPendingFailure('send_error', errMsg);
+      return {
+        ok: false,
+        status: 'send_error',
+        sendFailed: true,
+        written: true,
+        userMessageAdded: false,
+        aiStarted: false,
+        pendingResend: pend,
+        text,
+        error: errMsg,
+      };
     } finally {
+      cleanupTempListeners();
       if (sendingTextInFlight === text) sendingTextInFlight = null;
     }
   }
 
   /**
    * 仅补发上一次失败的消息：
+   * - 补发前先检查聊天是否已有对应玩家消息，有则直接拦停防重复发送
    * - 完整校验角色、聊天、楼层数与回复分支（tokensMatch），切换分支后直接拒绝并作废旧待补发
    * - 生成中直接拒绝
    * - 带独占并发锁 resendingInFlight，连续并发调用两次绝不会发两条重复消息
@@ -1606,11 +2088,18 @@ export function createHostBridge(customHost = null) {
     if (isHostGenerating()) {
       throw new Error('回复正在生成中，暂不补发消息。');
     }
-    if (!pendingResend) return { ok: false, reason: 'no_pending' };
+    if (!pendingResend) {
+      const po = getPendingOpening();
+      if (po) return resendPendingOpening();
+      return { ok: false, reason: 'no_pending' };
+    }
 
     const snap = pendingResend;
     const tokenNow = captureToken();
     if (!tokensMatch(snap.token, tokenNow)) {
+      if (snap.isOpening && snap.charKey === tokenNow.charKey && snap.chatId === tokenNow.chatId) {
+        return resendPendingOpening();
+      }
       pendingResend = null;
       emitPendingResend();
       throw new Error('检测到角色、聊天、楼层或回复分支已切换，已作废旧分支待补发消息，防止错发到新分支。');
@@ -1621,11 +2110,59 @@ export function createHostBridge(customHost = null) {
       const res = await executeSend(snap.text, {
         label: `${snap.label}（仅补发）`,
         afterWriteSummary: snap.summary,
+        isOpening: Boolean(snap.isOpening),
+        checkDuplicateUserMsg: true,
       });
       if (res.ok) {
         pendingResend = null;
         emitPendingResend();
       }
+      return res;
+    } finally {
+      resendingInFlight = false;
+    }
+  }
+
+  /**
+   * 仅补发开局消息（支持关闭重进后从 localStorage 或旧存档恢复）：
+   * - 严禁重跑第 0 楼建档写入或重新抽取先天禀赋
+   * - 补发前先检查聊天是否已有对应玩家消息
+   * - 独占并发锁防连点重复发
+   */
+  async function resendPendingOpening() {
+    if (resendingInFlight) {
+      throw new Error('开局补发正在执行中，已拦截重复点击。');
+    }
+    if (isHostGenerating()) {
+      throw new Error('回复正在生成中，暂不补发开局消息。');
+    }
+    resendingInFlight = true;
+    try {
+      const latest = await readLatestState({ force: true });
+      const po = getPendingOpening(latest?.rawStatData || null);
+      if (!po || !po.text) {
+        const st = getOpeningSendStatus(latest?.rawStatData || null);
+        if (st.userMessageAdded) {
+          return {
+            ok: true,
+            alreadySent: true,
+            status: st.aiStarted ? 'sent_and_generating' : 'user_sent_ai_idle',
+            written: st.written,
+            userMessageAdded: true,
+            aiStarted: st.aiStarted,
+            message: '检测到聊天中已存在开局玩家消息，已跳过重复发送。',
+          };
+        }
+        return { ok: false, reason: 'no_pending_opening', error: '当前聊天没有待补发的开局消息。' };
+      }
+
+      const res = await executeSend(po.text, {
+        label: '开局问仙卷（仅补发开局消息）',
+        afterWriteSummary: po.summary,
+        floorIndex: 0,
+        isOpening: true,
+        checkDuplicateUserMsg: true,
+      });
       return res;
     } finally {
       resendingInFlight = false;
@@ -1698,6 +2235,11 @@ export function createHostBridge(customHost = null) {
     executeSerializedWrite,
     executeSend,
     resendPending,
+    savePendingOpening,
+    getPendingOpening,
+    clearPendingOpening,
+    resendPendingOpening,
+    getOpeningSendStatus,
     getPendingResend: () => pendingResend,
     clearPendingResend,
     onPendingResendChange,

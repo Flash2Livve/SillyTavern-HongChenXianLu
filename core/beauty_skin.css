@@ -729,6 +729,17 @@ html[data-hcx-text-only="1"] img {
   object-fit: contain !important;
 }
 
+.hcx-state-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: 1px solid rgba(230, 190, 108, 0.45);
+  background: rgba(14, 34, 42, 0.72);
+  color: #f4eee1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #dust,
   canvas.dust {

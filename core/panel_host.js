@@ -180,8 +180,55 @@ export async function mountPanelHost({
     },
     getCurrentMessageId: () => resolveFloor(),
     getLastMessageId: () => {
+      // v2.0.12 修复：禁止使用 latestAiIdx 充当最后消息索引，必须返回聊天中真实的最后一条非系统消息索引（含玩家消息）
       const tk = bridge.captureToken();
-      return tk.latestAiIdx >= 0 ? tk.latestAiIdx : 0;
+      return tk.lastMsgId >= 0 ? tk.lastMsgId : 0;
+    },
+    savePendingOpening: (rec) => (typeof bridge.savePendingOpening === 'function' ? bridge.savePendingOpening(rec) : null),
+    getPendingOpening: () => (typeof bridge.getPendingOpening === 'function' ? bridge.getPendingOpening() : null),
+    getOpeningSendStatus: () => (typeof bridge.getOpeningSendStatus === 'function' ? bridge.getOpeningSendStatus() : null),
+    resendPendingOpening: () => (typeof bridge.resendPendingOpening === 'function' ? bridge.resendPendingOpening() : Promise.resolve({ ok: false })),
+    sendOpeningMessage: async (text) => {
+      const sendRes = await bridge.executeSend(text, {
+        floorIndex: 0,
+        expectedSwipeId: boundCtx.swipeId,
+        expectedCharKey: boundCtx.charKey,
+        expectedChatId: boundCtx.chatId,
+        label: bundle.title || '开局问仙卷',
+        afterWriteSummary: lastWrittenSummary || '第 0 楼开局建档已完成，尚待补发首条开局消息。',
+        isOpening: true,
+        checkDuplicateUserMsg: true,
+      });
+      lastWrittenSummary = '';
+      if (typeof onStateMutated === 'function') {
+        try {
+          const latest = await bridge.readLatestState({ force: true });
+          onStateMutated({ ok: true, latest });
+        } catch {}
+      }
+      return sendRes;
+    },
+    copyText: async (text) => {
+      const val = String(text ?? '');
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(val);
+          return true;
+        }
+      } catch {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = val;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand && document.execCommand('copy');
+        ta.remove();
+        return Boolean(ok);
+      } catch {
+        return false;
+      }
     },
     getSyncVariables: () => {
       let sdObj = null;
@@ -286,10 +333,14 @@ export async function mountPanelHost({
         expectedChatId: boundCtx.chatId,
         label: bundle.title || panelKey,
         afterWriteSummary: lastWrittenSummary,
+        isOpening: panelKey === 'opening',
+        checkDuplicateUserMsg: panelKey === 'opening',
       });
       lastWrittenSummary = '';
       if (!sendRes.ok) {
-        throw new Error(sendRes.error || '发送未确认，请使用顶部「仅补发消息」按钮重试，切勿重复操作');
+        const err = new Error(sendRes.error || '发送未确认，请使用顶部「仅补发消息」按钮重试，切勿重复操作');
+        err.sendResult = sendRes;
+        throw err;
       }
       return sendRes;
     },
@@ -315,7 +366,9 @@ export async function mountPanelHost({
       const evOn = (typeof window !== 'undefined' && window.eventOn) || th?.eventOn;
       let stopExternal = null;
       if (typeof evOn === 'function') {
-        const wrapped = async (...args) => {
+        let registering = true;
+        let pendingSyncArgs = null;
+        const dispatchWrapped = async (...args) => {
           if (destroyed) return;
           if (isVarEv) {
             await refresh();
@@ -324,6 +377,15 @@ export async function mountPanelHost({
           cachedRead = await bridge.readLatestState();
           if (!destroyed) fn(...args);
         };
+        const wrapped = (...args) => {
+          if (destroyed) return;
+          if (registering) {
+            // 若宿主 eventOn 在注册瞬间同步回放回调，延迟到注册完成后统一执行，杜绝递归重入
+            pendingSyncArgs = args;
+            return;
+          }
+          void dispatchWrapped(...args);
+        };
         try {
           const h = evOn(name, wrapped);
           stopExternal = () => {
@@ -331,7 +393,18 @@ export async function mountPanelHost({
               if (h && typeof h.stop === 'function') h.stop();
             } catch {}
           };
-        } catch {}
+        } catch {
+          stopExternal = null;
+        } finally {
+          registering = false;
+        }
+        if (pendingSyncArgs && !destroyed) {
+          const deferredArgs = pendingSyncArgs;
+          pendingSyncArgs = null;
+          Promise.resolve().then(() => {
+            if (!destroyed) void dispatchWrapped(...deferredArgs);
+          });
+        }
       }
       const stop = () => {
         if (isVarEv) varUpdateCallbacks.delete(fn);
@@ -370,8 +443,9 @@ export async function mountPanelHost({
         `lastTab=tabTxt||lastTab;` +
         `var dlg=el.closest&&el.closest('dialog[open]');` +
         `var dlgTitle=dlg?((dlg.querySelector('h2,h3,.dlg-t,.md-t')||{}).textContent||'').replace(/\\s+/g,' ').trim().slice(0,24):'';` +
+        `var dlgBody=dlg?(dlg.textContent||'').replace(/\\s+/g,' ').trim().slice(0,120):'';` +
         `if(act==='confirm'||act==='ok'||act==='submit'){` +
-          `lastAct=[lastTab,dlgTitle||prevNonConfirmAct,act,txt].filter(Boolean).join('>');` +
+          `lastAct=[lastTab,dlgTitle||prevNonConfirmAct,act,txt,dlgBody].filter(Boolean).join('>');` +
           `lastLabel=(dlgTitle||txt||'确认操作');` +
         `}else{` +
           `if(act)prevNonConfirmAct=act;` +

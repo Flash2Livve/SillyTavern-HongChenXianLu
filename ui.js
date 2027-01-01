@@ -180,7 +180,7 @@ export class WenxianYudieUI {
     if (this.textOnlyMode) root.setAttribute('data-text-only', '1');
 
     root.innerHTML =
-      `<button type="button" class="hcx-pendant is-hidden" aria-label="打开问仙玉牒" title="点击打开问仙玉牒 v2.0.11，拖动可吸附左右边缘">` +
+      `<button type="button" class="hcx-pendant is-hidden" aria-label="打开问仙玉牒" title="点击打开问仙玉牒 v2.0.12，拖动可吸附左右边缘">` +
         `<span class="hcx-pendant-seal" aria-hidden="true">玉</span>` +
         `<span class="hcx-pendant-text">问仙玉牒</span>` +
         `<span class="hcx-pendant-dot" aria-hidden="true"></span>` +
@@ -215,7 +215,7 @@ export class WenxianYudieUI {
         `<div class="hcx-scroll" tabindex="0"></div>` +
         `<footer class="hcx-foot">` +
           `<span class="hcx-foot-status">只读查看 · 改档请用原卡状态栏</span>` +
-          `<span>v2.0.11</span>` +
+          `<span>v2.0.12</span>` +
         `</footer>` +
       `</aside>`;
 
@@ -510,17 +510,17 @@ export class WenxianYudieUI {
     const margin = 10;
 
     let topLimit = 56;
-    const topBar = document.querySelector('#top-bar, #top-settings-holder');
-    if (topBar) {
+    const topBar = document.querySelector('#top-bar, #top-settings-holder, header[class*="top"], [class*="topbar"]');
+    if (topBar && !this.rootEl?.contains(topBar)) {
       const r = topBar.getBoundingClientRect();
       if (r.height > 0 && r.bottom > 0 && r.bottom < vh * 0.35) {
         topLimit = Math.max(topLimit, Math.ceil(r.bottom) + 8);
       }
     }
 
-    let bottomLimit = vh - height - 88;
-    const sendForm = document.querySelector('#send_form, #form_sheld, #nonQRFormItems');
-    if (sendForm) {
+    let bottomLimit = vh - height - 92;
+    const sendForm = document.querySelector('#send_form, #form_sheld, #nonQRFormItems, [class*="composer"], [class*="input-bar"], [class*="workbench"]');
+    if (sendForm && !this.rootEl?.contains(sendForm)) {
       const r = sendForm.getBoundingClientRect();
       if (r.height > 0 && r.top > vh * 0.45 && r.top < vh) {
         bottomLimit = Math.min(bottomLimit, Math.floor(r.top) - height - 10);
@@ -684,18 +684,21 @@ export class WenxianYudieUI {
 
   renderPendingResendBar(pending) {
     if (!this.resendBarEl) return;
-    if (!pending) {
+    const effective = pending || this.bridge.getPendingOpening?.() || null;
+    if (!effective) {
       this.resendBarEl.classList.add('is-hidden');
       this.resendBarEl.innerHTML = '';
       return;
     }
+    const isOpening = Boolean(effective.isOpening);
     this.resendBarEl.classList.remove('is-hidden');
     this.resendBarEl.innerHTML =
-      `<strong>⚠ 存档变更已完成，但消息发送失败（切勿重复点击原操作）</strong>` +
-      `<div>${esc(pending.summary || '')}（原因：${esc(pending.error || '发送未确认')}）</div>` +
+      `<strong>⚠ ${isOpening ? '第 0 楼开局已建档，开局消息尚未确认进入聊天（切勿重复建档或重抽）' : '存档变更已完成，但消息发送失败（切勿重复点击原操作）'}</strong>` +
+      `<div>${esc(effective.summary || '')}${effective.error ? `（原因：${esc(effective.error)}）` : ''}</div>` +
       `<div class="hcx-resend-acts">` +
-        `<button type="button" class="hcx-btn hcx-btn-gold" data-hcx-act="resend-only">✦ 仅补发消息（不重扣/不重抽）</button>` +
-        `<button type="button" class="hcx-btn" data-hcx-act="dismiss-resend">我知道了</button>` +
+        `<button type="button" class="hcx-btn hcx-btn-gold" data-hcx-act="${isOpening ? 'resend-opening-only' : 'resend-only'}">✦ ${isOpening ? '仅补发开局消息' : '仅补发消息（不重扣/不重抽）'}</button>` +
+        (effective.text ? `<button type="button" class="hcx-btn" data-hcx-act="copy-pending-text">复制开局文字</button>` : '') +
+        `<button type="button" class="hcx-btn" data-hcx-act="dismiss-resend">暂时隐藏</button>` +
       `</div>`;
   }
 
@@ -1163,6 +1166,33 @@ export class WenxianYudieUI {
     }
     if (act === 'refresh') {
       if (typeof this.onRequestRefresh === 'function') this.onRequestRefresh('manual');
+      return;
+    }
+    if (act === 'resend-opening-only') {
+      try {
+        const res = await this.bridge.resendPendingOpening?.();
+        this.renderPendingResendBar(this.bridge.getPendingResend?.() || null);
+        if (res?.userMessageAdded) {
+          window.toastr?.success?.(res.message || '开局消息已补发确认');
+        } else {
+          window.toastr?.warning?.(res?.error || '未确认玩家消息新增，请稍后重试或复制文字手动发送');
+        }
+      } catch (err) {
+        window.toastr?.error?.(err?.message || '补发开局消息失败');
+      }
+      return;
+    }
+    if (act === 'copy-pending-text') {
+      const target = this.bridge.getPendingResend?.() || this.bridge.getPendingOpening?.();
+      const txt = target?.text || '';
+      if (txt) {
+        try {
+          await navigator.clipboard?.writeText?.(txt);
+          window.toastr?.success?.('已复制待发送文字');
+        } catch {
+          window.toastr?.info?.('请打开开局书信手动复制文字');
+        }
+      }
       return;
     }
     if (act === 'resend-only') {

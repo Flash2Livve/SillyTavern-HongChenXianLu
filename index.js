@@ -509,7 +509,9 @@ export class WenxianYudieController {
       }
     };
 
-    const guardTarget = (kind, evName = '') => () => {
+    const guardTarget = (kind, evName = '') => (_type, options, dryRun) => {
+      // Prompt previews do not start a reply and may never emit ENDED.
+      if (kind === 'gen_start' && (dryRun === true || options?.dryRun === true)) return;
       if (!this.isTargetActive || this.disposed) return;
       if (this.registeringTargetEvents) {
         // 屏蔽注册瞬间同步回放回调，延迟到注册完成释放锁后再统一处理

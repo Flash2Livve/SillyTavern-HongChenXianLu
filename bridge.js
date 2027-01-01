@@ -661,15 +661,40 @@ export function createHostBridge(customHost = null) {
     }
   }
 
-  function isHostGenerating() {
-    if (generating) return true;
+  // TT can expose a status getter as a method. A method or a retained
+  // processor object is not itself a signal that a generation is in progress.
+  function readBusyFlag(owner, key) {
     try {
-      const ctx = getStContext();
-      if (ctx && (ctx.isStreaming || ctx.streamingProcessor || ctx.is_send_press)) {
-        return true;
-      }
-    } catch {}
-    return false;
+      const field = owner?.[key];
+      if (typeof field === 'function' && field.constructor?.name === 'AsyncFunction') return;
+      const value = typeof field === 'function' ? field.call(owner) : field;
+      if (value === true || value === 1) return true;
+      if (value === false || value === 0) return false;
+      if (typeof value?.catch === 'function') value.catch(() => {});
+    } catch { /* incompatible getter: keep the event-based guard */ }
+  }
+
+  function isHostGenerating() {
+    const ctx = getStContext();
+    const live = readBusyFlag(ctx, 'isGenerating');
+    const sending = readBusyFlag(ctx, 'is_send_press');
+    const helper = readBusyFlag(getTavernHelper()?.builtin, 'duringGenerating');
+    if (live || sending || helper || readBusyFlag(ctx, 'isStreaming')) return true;
+    try {
+      const stream = ctx?.streamingProcessor;
+      if (stream && typeof stream === 'object' && !stream.abortController?.signal?.aborted &&
+          !readBusyFlag(stream, 'isFinished') && !readBusyFlag(stream, 'isStopped') &&
+          !readBusyFlag(stream, 'isAborted') &&
+          (readBusyFlag(stream, 'isStreaming') || readBusyFlag(stream, 'isProcessing') ||
+           (readBusyFlag(stream, 'isStarted') && readBusyFlag(stream, 'isFinished') === false))) return true;
+    } catch { /* the host may be disposing the old stream */ }
+    // Preserve the event lock during startup. Only an explicit full idle
+    // signal can clear an orphaned START, never isStreaming() === false alone.
+    if (generating && Date.now() - generationStartedAt > 2000 &&
+        (live === false || (live === undefined && (sending === false || helper === false)))) {
+      generating = false;
+    }
+    return generating;
   }
 
   function hashOpString(str) {
@@ -1024,7 +1049,9 @@ export function createHostBridge(customHost = null) {
     emitPendingResend();
   }
 
+  let generationStartedAt = 0;
   function setGenerating(flag) {
+    generationStartedAt = flag ? Date.now() : 0;
     generating = Boolean(flag);
   }
 

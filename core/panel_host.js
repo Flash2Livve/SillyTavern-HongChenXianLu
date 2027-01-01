@@ -1,3 +1,4 @@
+import { plateNames } from './realm_sync.js';
 /**
  * 《问仙玉牒》v2.0.0 · 统一模块化面板沙箱宿主（按需加载 10 套界面 + 串行桥接代理 + 美化覆层）
  *
@@ -107,7 +108,7 @@ function installPortraitFrames(frames) {
     const smallCard = !!img.closest('.chosen,.wk-card-top,.av-box');
     const [cx, cy, width] = info;
     const x = cx / 120, y = cy / 160;
-    const focusY = avatar ? .51 : smallCard ? .42 : .32;
+    const focusY = avatar ? .51 : smallCard ? .42 : img.closest('.wm-photo') ? .40 : .32;
     const ratio = img.clientWidth && img.clientHeight ? img.clientWidth / img.clientHeight : avatar ? 1 : .75;
     const faceShare = avatar ? .49 : smallCard ? .41 : .30;
     const zoom = Math.max(1, faceShare * 120 / width * Math.min(1, ratio / .75),
@@ -351,6 +352,7 @@ export async function mountPanelHost({
       cachedRead = fresh;
       return true;
     },
+    getDisplayMode: () => cachedRead?.rawStatData?.主角?.姓名模式,
     getSyncVariables: () => {
       let sdObj = null;
       let uiCacheObj = null;
@@ -549,6 +551,7 @@ export async function mountPanelHost({
     `<script>(function(){` +
     `var H=(window.parent&&window.parent.__HCX_PANEL_HOSTS__&&window.parent.__HCX_PANEL_HOSTS__[${JSON.stringify(hostId)}])||null;` +
     `window.__HCX_HOST__=H;` +
+    `(${installNameplates.toString()})(${JSON.stringify(plateNames)});` +
     `if(!H)return;` +
     `var lastAct='',prevNonConfirmAct='',lastLabel='',lastTab='';` +
     `window.__HCX_CLEAR_OP__=function(){lastAct='';prevNonConfirmAct='';lastLabel='';};` +
@@ -994,5 +997,26 @@ export async function mountPanelHost({
     refresh,
     syncInlineHeight,
     destroy,
+  };
+}
+
+// Display aliases only. Keep action payloads and save keys unchanged.
+function installNameplates(names) {
+  const reverse = new Map(Object.entries(names).map(([o,x])=>[x,o]));
+  // Only matched roster names receive markup. Unknown NPCs stay escaped text.
+  const parts = (name,mode) => {
+    const orig = reverse.get(name) || name;
+    const x = Object.hasOwn(names,orig) && names[orig];
+    if (!x || x===orig) return [name];
+    if (mode==='双名') return [x,orig];
+    return [mode==='仙侠名' ? x : orig];
+  };
+  window.hcxMain = (name, mode) => parts(name, mode)[0];
+  window.hcxPlate = (name, mode, esc, kind='') => {
+    const [main,alias] = parts(name,mode);
+    const label=esc(main);
+    if(kind==='card') return '<strong>'+label+'</strong>'+(alias?'<span class="hcx-alias">'+esc(alias)+'</span>':'');
+    if(!alias) return label;
+    return '<span class="hcx-pair"><span class="hcx-primary">'+label+'</span><span class="hcx-alias">'+esc(alias)+'</span></span>';
   };
 }

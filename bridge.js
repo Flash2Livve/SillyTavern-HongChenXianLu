@@ -2264,6 +2264,12 @@ export function createHostBridge(customHost = null) {
     readPrefs,
     writePrefs,
     captureToken,
+    sameRealmReply(token,text) {
+      const ctx = getStContext(), current = captureToken(ctx);
+      const msg = ctx?.chat?.[current.latestAiIdx];
+      return !isHostGenerating() && tokensMatch(token,current) && current.lastMsgId===current.latestAiIdx &&
+        !!msg && !msg.is_user && !msg.is_system && msg.mes===text;
+    },
     resetChatCache,
     setGenerating,
     readLatestState,

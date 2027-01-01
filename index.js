@@ -1,3 +1,4 @@
+import { realmCorrections } from './core/realm_sync.js';
 /**
  * 《问仙玉牒》v2.0.0 · 完整独立扩展入口
  *
@@ -465,6 +466,7 @@ export class WenxianYudieController {
     const runTargetAction = (kind, evName = '') => {
       if (!this.isTargetActive || this.disposed) return;
       if (kind === 'gen_start') {
+        clearTimeout(this.realmTimer);
         this.clearRetryTimers();
         this.bridge.setGenerating(true);
         const safeBoot = this.getSafeBootFlags();
@@ -474,6 +476,7 @@ export class WenxianYudieController {
         return;
       }
       if (kind === 'gen_end') {
+        this.scheduleRealmSync();
         this.bridge.setGenerating(false);
         this.floorMounter?.scheduleScan(160);
         scheduleBgRefresh('generation_ended', { scanFloors: true, retry: true });
@@ -499,6 +502,7 @@ export class WenxianYudieController {
           this.bridge.purgeDeletedFloorGachaDrafts?.();
         }
         const isRecv = evName === 'message_received' || evName === (et.MESSAGE_RECEIVED || 'message_received');
+        if (isRecv) this.scheduleRealmSync();
         if (evName === 'message_updated' || evName === (et.MESSAGE_UPDATED || 'message_updated')) {
           scheduleBgRefresh(evName, { scanFloors: false, retry: false });
           return;
@@ -929,6 +933,7 @@ export class WenxianYudieController {
   }
 
   deactivate() {
+    clearTimeout(this.realmTimer);
     this.clearOpeningProbeTimers();
     if (!this.isTargetActive && !this.ui && !this.floorMounter) return;
     const wasActive = this.isTargetActive;
@@ -947,11 +952,56 @@ export class WenxianYudieController {
     }
   }
 
+
+  // Wait for the card's own variable handler. Never replay a historical floor.
+  scheduleRealmSync() {
+    clearTimeout(this.realmTimer);
+    const ctx = this.bridge.getStContext();
+    const index = ctx?.chat?.length - 1;
+    const msg = ctx?.chat?.[index];
+    if (!(index > 0) || !msg || msg.is_user || msg.is_system || !/<wenxian_break\s*>/i.test(msg.mes)) return;
+    const token = this.bridge.captureToken(ctx);
+    const text = msg.mes;
+    this.realmTimer = setTimeout(() => {
+      if (this.isTargetActive && !this.disposed && this.bridge.sameRealmReply(token,text)) {
+        this.refreshState('realm_sync');
+      }
+    }, 800);
+  }
+
+  async syncNpcRealms(res) {
+    const {token, floorIndex, rawStatData} = res;
+    if (res.status!=='ready' || !token || floorIndex!==token.latestAiIdx || floorIndex<=0 ||
+        !this.bridge.identifyCurrentCard().writable) return res;
+    const text = this.bridge.getStContext()?.chat?.[floorIndex]?.mes;
+    if (!text || !/<wenxian_break\s*>/i.test(text) || !this.bridge.sameRealmReply(token,text)) return res;
+    const fixes = realmCorrections(text,rawStatData);
+    if (!fixes.length) return res;
+    try {
+      const result = await this.bridge.executeSerializedWrite(draft=>{
+        if (this.disposed || !this.isTargetActive || !this.bridge.sameRealmReply(token,text) ||
+            JSON.stringify(realmCorrections(text,draft))!==JSON.stringify(fixes)) {
+          throw new Error('破境记录或当前存档已变化');
+        }
+        for (const {id,to} of fixes) draft.人脉[id].境界=to;
+      },{floorIndex, expectedSwipeId:token.swipeId, expectedCharKey:token.charKey,
+          expectedChatId:token.chatId, label:'同步道侣破境', opKey:'npc-realm:'+JSON.stringify(fixes)});
+      return result.latest;
+    } catch (err) {
+      console.warn('[问仙玉牒] 未补写破境记录',err.message);
+      return this.bridge.readLatestState();
+    }
+  }
+
   async refreshState(reason = 'manual') {
     if (!this.isTargetActive || this.disposed) return null;
-    const res = await this.bridge.readLatestState();
+    let res = await this.bridge.readLatestState();
     if (this.disposed || !this.isTargetActive) return null;
     if (!res || res.stale || res.status === 'discarded') return res;
+    if (reason === 'realm_sync' || reason === 'manual') {
+      res = await this.syncNpcRealms(res);
+      if (this.disposed || !this.isTargetActive || !res || res.stale || res.status === 'discarded') return res;
+    }
     if (res.status === 'uninitialized') {
       this.clearRetryTimers();
       this.diagnostics.bump('uninitializedHits');

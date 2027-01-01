@@ -1105,3 +1105,12 @@
 #moreTools button span{color:var(--hcx-gold);font-size:13px}
 #moreTools button:is(:hover,:focus-visible){background:var(--hcx-jade-soft);border-radius:6px}
 @container(max-width:370px){#hcx-jade-root.hcx-fine .hcx-tools .hcx-btn{padding-inline:6px;font-size:13px}#hcx-jade-root.hcx-fine .hcx-tools{gap:4px}#hcx-jade-root.hcx-fine .hcx-title{font-size:16px}}
+
+/* === v2.0.13-icon-pendant: 纯圆形玉佩图标（去除文字） === */
+#hcx-jade-root .hcx-pendant{
+  width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important;
+  padding:0!important;gap:0!important;border-radius:50%!important;justify-content:center!important;align-items:center!important;
+}
+#hcx-jade-root .hcx-pendant-text{display:none!important}
+#hcx-jade-root .hcx-pendant-seal{width:36px!important;height:36px!important;font-size:17px!important}
+#hcx-jade-root .hcx-pendant-dot{position:absolute!important;top:4px!important;right:4px!important;width:8px!important;height:8px!important;margin:0!important;border:1.5px solid #0a2623!important}

@@ -118,6 +118,13 @@ export class WenxianYudieUI {
       Number.isFinite(prefs.winH)
         ? { w: prefs.winW, h: prefs.winH }
         : null;
+    this.pendantPos =
+      typeof prefs.pendantX === 'number' &&
+      Number.isFinite(prefs.pendantX) &&
+      typeof prefs.pendantY === 'number' &&
+      Number.isFinite(prefs.pendantY)
+        ? { x: prefs.pendantX, y: prefs.pendantY }
+        : null;
     this.pendantAnchor = null;
 
     this.mounted = false;
@@ -331,12 +338,18 @@ export class WenxianYudieUI {
         const rect = this.pendantEl.getBoundingClientRect();
         const vw = this.getViewportWidth();
         const vh = this.getViewportHeight();
-        const centerX = rect.left + rect.width / 2;
+        const bounds = this.computeSafeBounds(rect.width || 48, rect.height || 48);
+        const dropX = clamp(Math.round(rect.left), bounds.minLeft, bounds.maxLeft);
+        const dropY = clamp(Math.round(rect.top), bounds.minTop, bounds.maxTop);
+        this.pendantPos = { x: dropX, y: dropY };
+        const centerX = dropX + (rect.width || 48) / 2;
         this.pendantSide = centerX < vw / 2 ? 'left' : 'right';
-        this.pendantTopRatio = clamp(rect.top / Math.max(1, vh), 0.1, 0.8);
+        this.pendantTopRatio = clamp(dropY / Math.max(1, vh), 0.05, 0.9);
         this.bridge.writePrefs({
           side: this.pendantSide,
           topRatio: this.pendantTopRatio,
+          pendantX: dropX,
+          pendantY: dropY,
         });
         this.positionPendant();
       }
@@ -635,9 +648,15 @@ export class WenxianYudieUI {
     const bounds = this.computeSafeBounds(w, h);
     const obstacles = this.collectObstacleRects();
 
-    const prefLeft = this.pendantSide === 'left' ? bounds.minLeft : bounds.maxLeft;
+    const prefLeft = this.pendantPos
+      ? clamp(Math.round(this.pendantPos.x), bounds.minLeft, bounds.maxLeft)
+      : this.pendantSide === 'left'
+        ? bounds.minLeft
+        : bounds.maxLeft;
     const altLeft = this.pendantSide === 'left' ? bounds.maxLeft : bounds.minLeft;
-    const prefTop = clamp(Math.round(this.getViewportHeight() * this.pendantTopRatio), bounds.minTop, bounds.maxTop);
+    const prefTop = this.pendantPos
+      ? clamp(Math.round(this.pendantPos.y), bounds.minTop, bounds.maxTop)
+      : clamp(Math.round(this.getViewportHeight() * this.pendantTopRatio), bounds.minTop, bounds.maxTop);
 
     const isFree = (left, top) => {
       if (top < bounds.minTop || top > bounds.maxTop) return false;
@@ -1082,6 +1101,22 @@ export class WenxianYudieUI {
     this.syncViewportMetrics();
     this.maybeApplyHeadArt();
     this.renderTabsBar();
+    if (this.pendantAnchor && this.isFloatingWindowMode()) {
+      const vw = this.getViewportWidth();
+      const vh = this.getViewportHeight();
+      const { width, height } = this.getExpectedPanelSize();
+      const margin = 8;
+      const maxLeft = Math.max(margin, Math.round(vw - width - margin));
+      const maxTop = Math.max(margin, Math.round(vh - height - margin));
+      const a = this.pendantAnchor;
+      const rawLeft = a.cx > vw / 2 ? Math.round(a.left + 48 - width) : Math.round(a.left);
+      const rawTop = Math.round(a.top);
+      this.winPos = {
+        x: clamp(rawLeft, margin, maxLeft),
+        y: clamp(rawTop, margin, maxTop),
+      };
+      this.bridge.writePrefs({ winX: this.winPos.x, winY: this.winPos.y });
+    }
     this.positionPanel();
     this.renderPendingResendBar(this.bridge.getPendingResend?.() || null);
 
@@ -1196,6 +1231,26 @@ export class WenxianYudieUI {
 
   close() {
     if (!this.mounted) return;
+    if (this.openState && this.panelEl && this.isFloatingWindowMode()) {
+      const pr = this.panelEl.getBoundingClientRect();
+      if (pr.width > 0 && pr.height > 0) {
+        const bounds = this.computeSafeBounds(48, 48);
+        const vw = this.getViewportWidth();
+        const vh = this.getViewportHeight();
+        const nextX = clamp(Math.round(pr.right - 48), bounds.minLeft, bounds.maxLeft);
+        const nextY = clamp(Math.round(pr.top), bounds.minTop, bounds.maxTop);
+        this.pendantPos = { x: nextX, y: nextY };
+        this.pendantSide = nextX + 24 < vw / 2 ? 'left' : 'right';
+        this.pendantTopRatio = clamp(nextY / Math.max(1, vh), 0.05, 0.9);
+        this.bridge.writePrefs({
+          side: this.pendantSide,
+          topRatio: this.pendantTopRatio,
+          pendantX: nextX,
+          pendantY: nextY,
+        });
+      }
+    }
+    this.dismissMoreMenu();
     this.openState = false;
     this.diagOpen = false;
     this.rootEl.classList.remove('is-open');

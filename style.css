@@ -113,8 +113,9 @@
   transition: none;
 }
 
-#hcx-jade-root .hcx-pendant.is-hidden {
-  display: none;
+#hcx-jade-root .hcx-pendant.is-hidden,
+#hcx-jade-root.is-open .hcx-pendant {
+  display: none !important;
 }
 
 #hcx-jade-root .hcx-pendant-seal {
@@ -239,6 +240,28 @@
   z-index: 9820;
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* 电脑端右下角缩放手柄（单悬浮窗自由调尺寸） */
+#hcx-jade-root .hcx-resize-handle {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  touch-action: none;
+  z-index: 20;
+  border-radius: 0 0 14px 0;
+  background: linear-gradient(135deg, transparent 48%, rgba(230, 190, 108, 0.55) 52%, transparent 58%, rgba(230, 190, 108, 0.85) 68%, transparent 74%);
+  opacity: 0.72;
+  transition: opacity 0.15s ease;
+}
+
+#hcx-jade-root .hcx-resize-handle:hover {
+  opacity: 1;
 }
 
 #hcx-jade-root.is-open .hcx-panel {
@@ -304,7 +327,8 @@
 }
 
 @media (max-width: 767px), (max-height: 520px) {
-  #hcx-jade-root .hcx-drag-bar {
+  #hcx-jade-root .hcx-drag-bar,
+  #hcx-jade-root .hcx-resize-handle {
     display: none;
   }
   #hcx-jade-root .hcx-panel {

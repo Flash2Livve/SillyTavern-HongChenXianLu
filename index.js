@@ -566,6 +566,23 @@ export class WenxianYudieController {
 
       this.targetCleanups.push(...stagedCleanups);
       stagedCleanups.length = 0;
+      if (typeof document !== 'undefined') {
+        const onCardOpenBtn = (e) => {
+          if (!this.isTargetActive || this.disposed) return;
+          const btn = e.target?.closest?.('[data-hcx-card-open-btn]');
+          if (!btn) return;
+          e.preventDefault();
+          this.ensureOpeningFloorEntryOnce();
+          const expandBtn = document.querySelector('.hcx-floor-host[data-hcx-kind="opening"] [data-hcx-expand-opening="1"]');
+          if (expandBtn) expandBtn.click();
+        };
+        document.addEventListener('click', onCardOpenBtn);
+        this.targetCleanups.push(() => {
+          try {
+            document.removeEventListener('click', onCardOpenBtn);
+          } catch {}
+        });
+      }
     } catch (err) {
       // 目标卡监听部分注册失败时立即全回滚，防重复监听与事件泄漏
       this.rollbackCleanups(stagedCleanups);
@@ -777,6 +794,7 @@ export class WenxianYudieController {
             this.scheduleOpeningFloorEntry();
           } else {
             this.startFloorMounter({ observeMutations: true });
+            this.scheduleOpeningFloorEntry();
           }
         }
         if (!safeBoot.zeroTouchBoot) this.refreshState(`chat_changed:${reason}`);
@@ -869,6 +887,16 @@ export class WenxianYudieController {
         onThemeOrLiteChange: (theme, lite) => this.floorMounter?.applyTheme(theme, lite, this.textOnlyNoImages),
         onQuickHideChange: () => this.floorMounter?.syncQuickHide(),
         onStateMutated: () => this.floorMounter?.scheduleScan?.(120),
+        onJumpToOpening: () => {
+          this.ui?.close();
+          this.ensureOpeningFloorEntryOnce();
+          const host = document.querySelector('.hcx-floor-host[data-hcx-kind="opening"]');
+          if (host) {
+            try { host.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+            const expandBtn = host.querySelector('[data-hcx-expand-opening="1"]');
+            if (expandBtn) expandBtn.click();
+          }
+        },
       });
       this.ui.mount();
       recordBootTrace('ui_mounted', 'pendant_ready');
@@ -887,7 +915,10 @@ export class WenxianYudieController {
       return;
     }
 
-    if (cardInfo.writable) this.startFloorMounter({ observeMutations: true });
+    if (cardInfo.writable) {
+      this.startFloorMounter({ observeMutations: true });
+      this.scheduleOpeningFloorEntry();
+    }
     this.refreshState('activate');
     recordBootTrace('activate_done', 'desktop_or_standard');
   }

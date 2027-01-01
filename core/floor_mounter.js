@@ -712,6 +712,81 @@ export function createFloorMounter({
     }
   }
 
+  function findFloor0Container() {
+    const selectors = [
+      '.mes[mesid="0"] .mes_text',
+      '.mes[mesid="0"]',
+      '[data-mesid="0"] .mes_text',
+      '[data-mesid="0"]',
+      '[data-floor-index="0"] .mes_text',
+      '[data-floor-index="0"]',
+      '[data-message-id="0"] .mes_text',
+      '[data-message-id="0"]',
+    ];
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      if (el) return el;
+    }
+    return null;
+  }
+
+  /**
+   * 电脑端与手机端统一的首楼开局检测（含 TT 占位标签丢失时的首楼文字标记兜底）：
+   * 1. 优先匹配 .hcx-floor-host[data-hcx-kind="opening"]；
+   * 2. 若 TauriTavern / 宿主清洗剥离了 .hcx-floor-host 占位标签，自动按首楼文字标记
+   *    （「【红尘问仙开局】」/「红尘问仙录 · 开局问仙卷」/ 卡内开局按钮 / 待补发开局记录）兜底挂载独立开局宿主。
+   */
+  function ensureOpeningHostInFloor0() {
+    let found = 0;
+    const root = getScanRoot() || document;
+    const existingHosts = root.querySelectorAll('.hcx-floor-host[data-hcx-kind="opening"]');
+    for (const el of existingHosts) {
+      prepareHostElement(el);
+      found += 1;
+    }
+    if (found > 0) return found;
+
+    const floor0El = findFloor0Container();
+    const ctx = bridge.getStContext?.();
+    const chatArr = Array.isArray(ctx?.chat) ? ctx.chat : [];
+    const m0 = chatArr[0] || null;
+    const hasUserProgress = chatArr.some((m) => m && !m.is_system && m.is_user);
+    const hasPendingOpening = Boolean(bridge.getPendingOpening?.());
+    // 已经正式开局并推进到后续楼层（已有玩家消息且无待补发开局）时，不向历史第 0 楼重复合成兜底开局宿主
+    if (hasUserProgress && !hasPendingOpening) return 0;
+    const rawMes = typeof m0?.mes === 'string' ? m0.mes : '';
+    const domTxt = floor0El ? String(floor0El.textContent || '') : '';
+    const hasCardBtn = Boolean(floor0El && floor0El.querySelector('[data-hcx-card-open-btn], .hcx-card-opening-frame'));
+    const hasOpeningMark =
+      rawMes.includes('【红尘问仙开局】') ||
+      rawMes.includes('data-hcx-kind="opening"') ||
+      rawMes.includes('开局问仙卷') ||
+      domTxt.includes('【红尘问仙开局】') ||
+      domTxt.includes('红尘问仙录 · 开局问仙卷') ||
+      hasCardBtn ||
+      hasPendingOpening;
+    if (!hasOpeningMark || !floor0El) return 0;
+
+    let synth = floor0El.querySelector(':scope > .hcx-floor-host[data-hcx-kind="opening"]');
+    if (!synth) {
+      withSelfDomMutation(() => {
+        synth = document.createElement('div');
+        synth.className = 'hcx-floor-host hcx-floor-host-synth';
+        synth.setAttribute('data-hcx-kind', 'opening');
+        synth.setAttribute('data-hcx-protocol', '2');
+        // 若宿主保留了卡内轻量外框但剥离了外层 .hcx-floor-host 属性，将其收编为 fallbackBox 避免出现重复按钮
+        const orphanFrame = floor0El.querySelector('.hcx-card-opening-frame, .hcx-fallback-box');
+        if (orphanFrame && !orphanFrame.closest('.hcx-floor-host')) {
+          orphanFrame.classList.add('hcx-fallback-box');
+          synth.appendChild(orphanFrame);
+        }
+        floor0El.appendChild(synth);
+      });
+    }
+    prepareHostElement(synth);
+    return 1;
+  }
+
   function scanNow() {
     if (!active) return;
     if (scanDebounceTimer) {
@@ -728,8 +803,13 @@ export function createFloorMounter({
     }
     const root = getScanRoot() || document;
     const nodes = root.querySelectorAll('.hcx-floor-host[data-hcx-kind]');
+    let sawOpening = false;
     for (const el of nodes) {
+      if (el.getAttribute('data-hcx-kind') === 'opening') sawOpening = true;
       prepareHostElement(el);
+    }
+    if (!sawOpening) {
+      ensureOpeningHostInFloor0();
     }
   }
 
@@ -747,44 +827,11 @@ export function createFloorMounter({
 
   /**
    * 仅针对第 0 楼开局入口执行一次性轻量扫描（不挂 MutationObserver、不触碰正文楼层）：
-   * 优先匹配 .hcx-floor-host[data-hcx-kind="opening"]；若在 TauriTavern 首楼中仅找到第 0 楼消息容器且尚未有开局宿主，
-   * 则在第 0 楼末尾无侵入挂载一个独立静态开局宿主容器，绝不删除原文字。
+   * 与 scanNow() 共用同一套首楼文字标记兜底检测，确保电脑端与手机端行为完全一致。
    */
   function scanOpeningOnly() {
     if (!active) return 0;
-    let found = 0;
-    const root = getScanRoot() || document;
-    const existingHosts = root.querySelectorAll('.hcx-floor-host[data-hcx-kind="opening"]');
-    for (const el of existingHosts) {
-      prepareHostElement(el);
-      found += 1;
-    }
-    if (found > 0) return found;
-
-    // TauriTavern 兜底：若第 0 楼 DOM 存在但未生成 .hcx-floor-host[data-hcx-kind="opening"]，只在第 0 楼末尾放静态入口
-    const ctx = bridge.getStContext?.();
-    const m0 = Array.isArray(ctx?.chat) ? ctx.chat[0] : null;
-    const hasOpeningMark =
-      Boolean(m0 && typeof m0.mes === 'string' && (m0.mes.includes('【红尘问仙开局】') || m0.mes.includes('data-hcx-kind="opening"'))) ||
-      Boolean(bridge.getPendingOpening?.());
-    if (!hasOpeningMark) return 0;
-
-    const floor0El =
-      document.querySelector('.mes[mesid="0"] .mes_text, .mes[mesid="0"], [data-mesid="0"], [data-floor-index="0"]');
-    if (!floor0El) return 0;
-
-    let synth = floor0El.querySelector(':scope > .hcx-floor-host[data-hcx-kind="opening"]');
-    if (!synth) {
-      withSelfDomMutation(() => {
-        synth = document.createElement('div');
-        synth.className = 'hcx-floor-host hcx-floor-host-synth';
-        synth.setAttribute('data-hcx-kind', 'opening');
-        synth.setAttribute('data-hcx-protocol', '2');
-        floor0El.appendChild(synth);
-      });
-    }
-    prepareHostElement(synth);
-    return 1;
+    return ensureOpeningHostInFloor0();
   }
 
   function start({ observeMutations = true, openingOnly = false } = {}) {

@@ -68,6 +68,7 @@ export class WenxianYudieUI {
     onThemeOrLiteChange,
     onQuickHideChange,
     onStateMutated,
+    onJumpToOpening = null,
   }) {
     this.bridge = bridge;
     this.assets = assets;
@@ -87,6 +88,7 @@ export class WenxianYudieUI {
     this.onThemeOrLiteChange = onThemeOrLiteChange;
     this.onQuickHideChange = onQuickHideChange;
     this.onStateMutated = onStateMutated;
+    this.onJumpToOpening = onJumpToOpening;
 
     const prefs = this.bridge.readPrefs();
     const env = detectRuntimeEnv();
@@ -109,6 +111,14 @@ export class WenxianYudieUI {
       Number.isFinite(prefs.winY)
         ? { x: prefs.winX, y: prefs.winY }
         : null;
+    this.winSize =
+      typeof prefs.winW === 'number' &&
+      Number.isFinite(prefs.winW) &&
+      typeof prefs.winH === 'number' &&
+      Number.isFinite(prefs.winH)
+        ? { w: prefs.winW, h: prefs.winH }
+        : null;
+    this.pendantAnchor = null;
 
     this.mounted = false;
     this.active = false;
@@ -116,7 +126,10 @@ export class WenxianYudieUI {
 
     // 配套卡模式视图：'terminal' | 'map'；旧卡只读模式视图：'profile' | 'roster'
     this.companionTab = 'terminal';
-    this.lastStatusPage = 0;
+    this.lastStatusPage =
+      Number.isInteger(prefs.lastStatusPage) && prefs.lastStatusPage >= 0 && prefs.lastStatusPage <= 5
+        ? prefs.lastStatusPage
+        : 0;
     this.tab = 'profile';
     this.rosterGroup = 'companions';
     this.presenceFilter = 'all';
@@ -155,6 +168,8 @@ export class WenxianYudieUI {
 
     this.dragState = null;
     this.panelDragState = null;
+    this.panelResizeState = null;
+    this.resizeHandleEl = null;
     this.headEl = null;
     this.suppressClickUntil = 0;
     this.repositionTimer = null;
@@ -180,7 +195,7 @@ export class WenxianYudieUI {
     if (this.textOnlyMode) root.setAttribute('data-text-only', '1');
 
     root.innerHTML =
-      `<button type="button" class="hcx-pendant is-hidden" aria-label="打开问仙玉牒" title="点击打开问仙玉牒 v2.0.12，拖动可吸附左右边缘">` +
+      `<button type="button" class="hcx-pendant is-hidden" aria-label="展开问仙玉牒" title="点击从当前位置展开问仙玉牒 v2.0.13，拖动可调整停靠位置">` +
         `<span class="hcx-pendant-seal" aria-hidden="true">玉</span>` +
         `<span class="hcx-pendant-text">问仙玉牒</span>` +
         `<span class="hcx-pendant-dot" aria-hidden="true"></span>` +
@@ -205,7 +220,7 @@ export class WenxianYudieUI {
               `<button type="button" class="hcx-btn" data-hcx-act="theme" aria-label="切换青玉与宣纸配色" title="切换青玉/宣纸配色"></button>` +
               `<button type="button" class="hcx-btn" data-hcx-act="lite" aria-label="切换省电模式" title="切换省电/全效"></button>` +
               `<button type="button" class="hcx-btn" data-hcx-act="toggle-diag" aria-label="打开诊断与模块开关" title="查看启动诊断、模块独立开关与纯文字无图排查模式">诊断</button>` +
-              `<button type="button" class="hcx-btn hcx-btn-close" data-hcx-act="close" aria-label="关闭问仙玉牒" title="关闭">×</button>` +
+              `<button type="button" class="hcx-btn hcx-btn-close" data-hcx-act="close" aria-label="最小化回玉佩" title="最小化缩回玉佩原位置">—</button>` +
             `</div>` +
           `</div>` +
         `</header>` +
@@ -215,8 +230,9 @@ export class WenxianYudieUI {
         `<div class="hcx-scroll" tabindex="0"></div>` +
         `<footer class="hcx-foot">` +
           `<span class="hcx-foot-status">只读查看 · 改档请用原卡状态栏</span>` +
-          `<span>v2.0.12</span>` +
+          `<span>v2.0.13</span>` +
         `</footer>` +
+        `<div class="hcx-resize-handle" data-hcx-resize="se" aria-hidden="true" title="拖拽调整窗口大小"></div>` +
       `</aside>`;
 
     this.mountRoot.appendChild(root);
@@ -238,6 +254,7 @@ export class WenxianYudieUI {
     this.wideBtnEl = root.querySelector('[data-hcx-act="wide"]');
     this.footEl = root.querySelector('.hcx-foot');
     this.footStatusEl = root.querySelector('.hcx-foot-status');
+    this.resizeHandleEl = root.querySelector('.hcx-resize-handle');
 
     this.renderTabsBar();
     this.updateToolbarLabels();
@@ -407,6 +424,65 @@ export class WenxianYudieUI {
       if (e.target.closest('button, input, select, textarea, a')) return;
       this.positionPanel({ recenter: true, save: true });
     });
+
+    // 电脑端右下角缩放手柄：自由调整悬浮窗尺寸并记忆（带最小/最大安全边界钳制）
+    if (this.resizeHandleEl) {
+      const onResizeDown = (e) => {
+        if (!this.isFloatingWindowMode()) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = this.panelEl.getBoundingClientRect();
+        this.panelResizeState = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          origW: rect.width,
+          origH: rect.height,
+          origLeft: rect.left,
+          origTop: rect.top,
+          moved: false,
+        };
+        this.rootEl.classList.add('is-panel-dragging');
+        try {
+          this.resizeHandleEl.setPointerCapture?.(e.pointerId);
+        } catch {}
+      };
+      const onResizeMove = (e) => {
+        if (!this.panelResizeState || e.pointerId !== this.panelResizeState.pointerId) return;
+        const st = this.panelResizeState;
+        const dx = e.clientX - st.startX;
+        const dy = e.clientY - st.startY;
+        if (!st.moved && Math.hypot(dx, dy) > 2) st.moved = true;
+        if (!st.moved) return;
+        const vw = this.getViewportWidth();
+        const vh = this.getViewportHeight();
+        const margin = 8;
+        const maxW = Math.max(360, Math.round(vw - st.origLeft - margin));
+        const maxH = Math.max(420, Math.round(vh - st.origTop - margin));
+        const nextW = clamp(Math.round(st.origW + dx), 360, Math.min(1120, maxW));
+        const nextH = clamp(Math.round(st.origH + dy), 420, Math.min(960, maxH));
+        this.panelEl.style.width = `${nextW}px`;
+        this.panelEl.style.height = `${nextH}px`;
+        this.winSize = { w: nextW, h: nextH };
+      };
+      const finishResize = (e) => {
+        if (!this.panelResizeState || e.pointerId !== this.panelResizeState.pointerId) return;
+        const moved = this.panelResizeState.moved;
+        this.panelResizeState = null;
+        this.rootEl?.classList.remove('is-panel-dragging');
+        try {
+          this.resizeHandleEl?.releasePointerCapture?.(e.pointerId);
+        } catch {}
+        if (moved && this.winSize) {
+          this.bridge.writePrefs({ winW: this.winSize.w, winH: this.winSize.h });
+        }
+      };
+      this.addCleanup(this.resizeHandleEl, 'pointerdown', onResizeDown);
+      this.addCleanup(this.resizeHandleEl, 'pointermove', onResizeMove);
+      this.addCleanup(this.resizeHandleEl, 'pointerup', finishResize);
+      this.addCleanup(this.resizeHandleEl, 'pointercancel', finishResize);
+    }
 
     this.addCleanup(this.panelEl, 'click', (e) => {
       const tabBtn = e.target.closest('[data-hcx-tab]');
@@ -636,8 +712,16 @@ export class WenxianYudieUI {
     const vw = this.getViewportWidth();
     const vh = this.getViewportHeight();
     const isWide = Boolean(this.rootEl?.classList.contains('is-wide')) && vw >= 900;
-    const width = isWide ? Math.min(980, Math.round(vw * 0.94)) : Math.min(440, Math.round(vw * 0.92));
-    const height = isWide ? Math.min(860, Math.max(360, vh - 40)) : Math.min(840, Math.max(360, vh - 44));
+    const defaultW = isWide ? Math.min(980, Math.round(vw * 0.94)) : Math.min(440, Math.round(vw * 0.92));
+    const defaultH = isWide ? Math.min(860, Math.max(360, vh - 40)) : Math.min(840, Math.max(360, vh - 44));
+    const width =
+      !isWide && this.winSize?.w
+        ? clamp(Math.round(this.winSize.w), 360, Math.max(360, Math.round(vw - 16)))
+        : defaultW;
+    const height =
+      !isWide && this.winSize?.h
+        ? clamp(Math.round(this.winSize.h), 420, Math.max(420, Math.round(vh - 16)))
+        : defaultH;
     return { width, height };
   }
 
@@ -647,10 +731,14 @@ export class WenxianYudieUI {
       this.panelEl.style.left = '';
       this.panelEl.style.top = '';
       this.panelEl.style.right = '';
+      this.panelEl.style.width = '';
+      this.panelEl.style.height = '';
+      this.panelEl.style.transformOrigin = '50% 50%';
       return;
     }
     const vw = this.getViewportWidth();
     const vh = this.getViewportHeight();
+    const isWide = Boolean(this.rootEl?.classList.contains('is-wide')) && vw >= 900;
     const { width, height } = this.getExpectedPanelSize();
     const margin = 8;
     const maxLeft = Math.max(margin, Math.round(vw - width - margin));
@@ -668,6 +756,22 @@ export class WenxianYudieUI {
     this.panelEl.style.left = `${nextLeft}px`;
     this.panelEl.style.top = `${nextTop}px`;
     this.panelEl.style.right = 'auto';
+    if (!isWide && this.winSize) {
+      this.panelEl.style.width = `${width}px`;
+      this.panelEl.style.height = `${height}px`;
+    } else {
+      this.panelEl.style.width = '';
+      this.panelEl.style.height = '';
+    }
+
+    // 计算相对玉佩锚点的 transform-origin，让展开/最小化动画从玉佩当前位置自然收放
+    if (this.pendantAnchor) {
+      const ox = clamp(Math.round(this.pendantAnchor.cx - nextLeft), 0, width);
+      const oy = clamp(Math.round(this.pendantAnchor.cy - nextTop), 0, height);
+      this.panelEl.style.transformOrigin = `${ox}px ${oy}px`;
+    } else {
+      this.panelEl.style.transformOrigin = '50% 50%';
+    }
 
     if (recenter) {
       this.winPos = { x: nextLeft, y: nextTop };
@@ -760,6 +864,14 @@ export class WenxianYudieUI {
       this.drawerHostHandle = null;
     }
 
+    // 未开局建档时（uninitialized），状态栏/舆图绝不展示虚假初始人物档案，仅展示「尚未启程」与首楼开局引导
+    if (targetKey !== 'opening' && this.state.status === 'uninitialized') {
+      this.mountingCompanionKey = null;
+      this.scrollEl.classList.remove('is-host-mode');
+      this.renderUninitGuideView();
+      return;
+    }
+
     // 残缺/缺助手/读档失败时先在只读视图里给出真实提示，不直接挂空面板
     if (['missing_helper', 'read_error', 'incomplete'].includes(this.state.status)) {
       this.mountingCompanionKey = null;
@@ -791,7 +903,10 @@ export class WenxianYudieUI {
         textOnly: this.textOnlyMode,
         initialTab: targetKey === 'status' ? this.lastStatusPage : null,
         onTabChanged: (p) => {
-          if (Number.isInteger(p) && p >= 0) this.lastStatusPage = p;
+          if (Number.isInteger(p) && p >= 0) {
+            this.lastStatusPage = p;
+            this.bridge.writePrefs({ lastStatusPage: p });
+          }
         },
         isStale: () => myToken !== this.drawerMountToken || !this.openState || this.diagOpen,
         onStateMutated: (res) => {
@@ -904,7 +1019,8 @@ export class WenxianYudieUI {
   }
 
   clearChatTransientState() {
-    this.destroyDrawerHost();
+    if (this.openState) this.close();
+    else this.destroyDrawerHost();
     this.lastStatusPage = 0;
     this.selectedPersonId = null;
     this.savedRosterScrollTop = 0;
@@ -922,9 +1038,35 @@ export class WenxianYudieUI {
     this.renderPendingResendBar(null);
   }
 
+  renderUninitGuideView() {
+    if (!this.scrollEl) return;
+    this.scrollEl.innerHTML =
+      `<div class="hcx-banner is-warn" role="status" data-hcx-uninit-guide="1">` +
+        `<div class="hcx-banner-row"><strong>✦ 尚未启程 · 待完成开局建档</strong>` +
+        `<button type="button" class="hcx-btn" data-hcx-act="refresh">刷新状态</button></div>` +
+        `<div>${esc(this.state.message || '当前新聊天尚未完成「开局问仙卷」建档。为避免展示虚假的初始人物档案，状态栏将在你填写道号并确认启程后自动解锁。')}</div>` +
+        `<div class="hcx-banner-row" style="margin-top:8px">` +
+          `<button type="button" class="hcx-btn hcx-btn-gold" data-hcx-act="jump-to-opening">✦ 前往首楼展开开局</button>` +
+          `<button type="button" class="hcx-btn" data-hcx-act="open-opening-drawer">在此直接打开开局卷</button>` +
+        `</div>` +
+      `</div>`;
+  }
+
   open(preferredCompanionTab = null) {
     if (!this.mounted || !this.active) return;
     recordBootTrace('drawer_open', String(preferredCompanionTab || this.companionTab));
+    // 展开前记录玉佩当前屏幕中心坐标，用于轻量 CSS 从玉佩当前位置展开与最小化缩回原位置
+    if (this.pendantEl && !this.openState) {
+      const pr = this.pendantEl.getBoundingClientRect();
+      if (pr.width > 0 && pr.height > 0) {
+        this.pendantAnchor = {
+          left: pr.left,
+          top: pr.top,
+          cx: pr.left + pr.width / 2,
+          cy: pr.top + pr.height / 2,
+        };
+      }
+    }
     if (preferredCompanionTab && this.isCompanionWritable()) {
       this.companionTab =
         preferredCompanionTab === 'map'
@@ -960,8 +1102,11 @@ export class WenxianYudieUI {
     this.rootEl.classList.remove('is-open');
     this.panelEl.setAttribute('aria-hidden', 'true');
     this.updateToolbarLabels();
-    // 关闭抽屉时立即销毁 iframe 面板，彻底停止所有粒子动画与定时器
+    // 最小化回玉佩原位置，并彻底销毁 iframe 面板释放内存且杜绝多实例残留
     this.destroyDrawerHost();
+    if (this.active) {
+      this.positionPendant();
+    }
   }
 
   isOpen() {
@@ -1001,6 +1146,8 @@ export class WenxianYudieUI {
     } else if (this.state.status === 'awaiting_update') {
       const f = v?.meta?.floorIndex;
       this.subEl.textContent = f != null ? `等待本轮更新 · 暂示旧楼 #${f}` : '等待本轮更新（新分支未写变量）';
+    } else if (this.state.status === 'uninitialized') {
+      this.subEl.textContent = '尚未启程 · 请先完成首楼开局';
     } else if (this.state.status === 'incomplete') {
       this.subEl.textContent = '检测到残缺数据 · 已锁定只读保护';
     } else if (v?.meta?.floorIndex != null) {
@@ -1052,13 +1199,17 @@ export class WenxianYudieUI {
       if (this.diagOpen) {
         this.renderDiagnosticsView();
       } else if (this.isCompanionWritable()) {
-        if (['missing_helper', 'read_error', 'incomplete'].includes(this.state.status)) {
+        if (this.state.status === 'uninitialized' && this.companionTab !== 'opening') {
+          this.destroyDrawerHost();
+          this.scrollEl.classList.remove('is-host-mode');
+          this.renderUninitGuideView();
+        } else if (['missing_helper', 'read_error', 'incomplete'].includes(this.state.status)) {
           this.destroyDrawerHost();
           this.renderReadOnlyView();
         } else if (this.drawerHostHandle) {
           this.drawerHostHandle.refresh(res);
         } else {
-          const targetKey = this.companionTab === 'map' ? 'map' : 'status';
+          const targetKey = this.companionTab === 'map' ? 'map' : this.companionTab === 'opening' ? 'opening' : 'status';
           if (this.mountingCompanionKey === targetKey) {
             this.pendingDrawerRefresh = true;
           } else {
@@ -1138,6 +1289,16 @@ export class WenxianYudieUI {
         window.toastr?.success?.('已复制问仙玉牒启动诊断报告');
       } catch {
         window.toastr?.info?.('请从下方诊断记录中查看详情');
+      }
+      return;
+    }
+    if (act === 'jump-to-opening') {
+      if (typeof this.onJumpToOpening === 'function') {
+        this.onJumpToOpening();
+      } else {
+        this.diagOpen = false;
+        this.companionTab = 'opening';
+        this.mountCompanionPanel('opening', { forceRemount: true });
       }
       return;
     }
@@ -1321,6 +1482,8 @@ export class WenxianYudieUI {
             : '') +
         `</div>`
       );
+    } else if (this.state.status === 'uninitialized') {
+      this.subEl.textContent = '尚未启程 · 请先完成首楼开局';
     } else if (this.state.status === 'incomplete') {
       parts.push(
         `<div class="hcx-banner is-err" role="status" data-hcx-incomplete="1">` +

@@ -321,14 +321,19 @@ export function classifyWenxianStatData(obj) {
   const hasAnyPlayerField = ['道号', '境界', '位置', '灵石', '气运点', '精力', '灵力'].some((k) => k in p);
   if (!hasAnyPlayerField) return 'invalid';
 
-  const hasCoreIdentity =
-    typeof p.道号 === 'string' &&
-    p.道号.trim().length > 0 &&
-    typeof p.境界 === 'string' &&
-    p.境界.trim().length > 0;
+  const hasPeople = Boolean(obj.人脉 && typeof obj.人脉 === 'object' && !Array.isArray(obj.人脉));
   const hasCalendar = Boolean(obj.日程 && typeof obj.日程 === 'object' && ('纪年' in obj.日程 || '节气' in obj.日程));
   const hasCave = Boolean(obj.洞府 && typeof obj.洞府 === 'object' && '名称' in obj.洞府);
-  const hasPeople = Boolean(obj.人脉 && typeof obj.人脉 === 'object' && !Array.isArray(obj.人脉));
+  const isUninitBlankDao =
+    typeof p.道号 === 'string' &&
+    p.道号.trim().length === 0 &&
+    (p.开局已完成 === false ||
+      (hasPeople && Object.keys(obj.人脉).length === 0 && !String(obj.洞府?.主殿留宿 || '').trim()));
+  const hasCoreIdentity =
+    typeof p.道号 === 'string' &&
+    (p.道号.trim().length > 0 || isUninitBlankDao) &&
+    typeof p.境界 === 'string' &&
+    p.境界.trim().length > 0;
 
   if (hasCoreIdentity && hasCalendar && hasCave && hasPeople) {
     return 'complete';
@@ -428,7 +433,11 @@ export function normalizeStatDataForView(rawStatData, meta = {}) {
       updatedAt: meta.updatedAt || Date.now(),
     },
     player: {
-      daoName: readTextOrMissing(p.道号, '未记录'),
+      daoName:
+        p.开局已完成 === false || String(p.道号 ?? '').trim() === '{{user}}'
+          ? '尚未启程'
+          : readTextOrMissing(p.道号, '尚未启程'),
+      openingCompleted: p.开局已完成 === true ? true : p.开局已完成 === false ? false : null,
       origin: readTextOrMissing(p.出身, '未记录'),
       originCategory: readTextOrMissing(p.出身类别, '未记录'),
       realm: readTextOrMissing(p.境界, '未记录'),
@@ -1472,12 +1481,12 @@ export function createHostBridge(customHost = null) {
 
       const isPlaceholderZero =
         foundFloor === 0 &&
-        nonSystemCount <= 1 &&
         (explicitInitFlag === true
           ? false
           : explicitInitFlag === false
-            ? noPeopleAtAll
-            : noPeopleAtAll &&
+            ? noPeopleAtAll && !hasStayPartner && !hasLedger
+            : nonSystemCount <= 1 &&
+              noPeopleAtAll &&
               !hasStayPartner &&
               !hasLedger &&
               (rawDaoName === '{{user}}' ||
@@ -1492,11 +1501,12 @@ export function createHostBridge(customHost = null) {
           stale: false,
           seq,
           token: tokenBefore,
+          view: null,
           rawStatData: safeClone(found.statData),
           rawUiCache: foundUiCache,
           floorIndex: 0,
           message:
-            '检测到刚进入开局首楼，尚未完成「开局问仙卷」初始化。请在首楼开局面板确认启程后再刷新玉牒。',
+            '尚未启程：当前新聊天还未完成「开局问仙卷」建档。请在首楼开局入口选择道号与同行红颜后启程，状态栏将自动同步你的真实命卷。',
         };
       }
 

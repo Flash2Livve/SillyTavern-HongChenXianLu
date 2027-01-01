@@ -944,3 +944,29 @@ html body #root img[data-wx-frame],html body dialog#drawer img[data-wx-frame],ht
 html body dialog#drawer #bio.view-art .pf-photo img,html body dialog#drawer .lb-box img,html body dialog#drawer img.large{
  object-fit:contain!important;object-position:center!important;transform:none!important;clip-path:none!important;
 }
+
+/* 境界圆满「冲关破境」亮金按钮 */
+.hs-break-btn {
+  margin-top: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 224, 146, 0.72) !important;
+  background: linear-gradient(135deg, #f3cd7a 0%, #c88b2e 55%, #9d6418 100%) !important;
+  color: #1f1304 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(232, 188, 102, 0.34);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.hs-break-btn:hover { filter: brightness(1.07); }
+.hs-break-btn:active { transform: translateY(1px); }
+html.light .hs-break-btn {
+  border-color: rgba(148, 99, 30, 0.72) !important;
+  background: linear-gradient(135deg, #f6dfb0 0%, #ddb05c 55%, #b87e26 100%) !important;
+  color: #2b1803 !important;
+  box-shadow: 0 3px 10px rgba(148, 99, 30, 0.24);
+}

@@ -80,6 +80,20 @@ export const STAR_PORTRAIT_IDS = [
   'star_sana',
   'star_mina',
   'star_momo',
+  // 七大势力通用 SR/R 路人女修立绘 (13)
+  'npc_taixu_1',
+  'npc_taixu_2',
+  'npc_qingqiu_1',
+  'npc_qingqiu_2',
+  'npc_jiuyou_1',
+  'npc_jiuyou_2',
+  'npc_penglai_1',
+  'npc_penglai_2',
+  'npc_dazhou_1',
+  'npc_dazhou_2',
+  'npc_dongying_1',
+  'npc_dongying_2',
+  'npc_sanxiu_1',
 ];
 const STAR_PORTRAIT_SET = new Set(STAR_PORTRAIT_IDS);
 

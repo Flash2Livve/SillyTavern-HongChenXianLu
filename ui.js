@@ -203,7 +203,7 @@ export class WenxianYudieUI {
     if (this.textOnlyMode) root.setAttribute('data-text-only', '1');
 
     root.innerHTML =
-      `<button type="button" class="hcx-pendant is-hidden" aria-label="展开问仙玉牒" title="点击从当前位置展开问仙玉牒 v2.0.13，拖动可调整停靠位置">` +
+      `<button type="button" class="hcx-pendant is-hidden" aria-label="展开问仙玉牒" title="点击从当前位置展开问仙玉牒 v2.0.14，拖动可调整停靠位置">` +
         `<span class="hcx-pendant-seal" aria-hidden="true">玉</span>` +
         `<span class="hcx-pendant-text">问仙玉牒</span>` +
         `<span class="hcx-pendant-dot" aria-hidden="true"></span>` +
@@ -236,7 +236,7 @@ export class WenxianYudieUI {
         `<div class="hcx-scroll" tabindex="0"></div>` +
         `<footer class="hcx-foot">` +
           `<span class="hcx-foot-status">只读查看 · 改档请用原卡状态栏</span>` +
-          `<span>v2.0.13</span>` +
+          `<span>v2.0.14</span>` +
         `</footer>` +
         `<div id="toolsLayer" hidden><div id="moreTools" role="group" aria-label="设置"></div></div><div class="hcx-resize-handle" data-hcx-resize="se" aria-hidden="true" title="拖拽调整窗口大小"></div>` +
       `</aside>`;
@@ -1177,6 +1177,17 @@ export class WenxianYudieUI {
       group.append(choices);
       menu.append(group);
     };
+    if (this.textOnlyMode) {
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.dataset.option = 'restore-images';
+      restore.textContent = '恢复立绘与场景图片';
+      restore.onclick = () => {
+        this.dismissMoreMenu();
+        this.onToggleTextOnly?.(false);
+      };
+      menu.append(restore);
+    }
     addChoices('字体大小', 'fontSize', [['small','小'],['normal','标准'],['large','大'],['xl','特大']]);
     addChoices('玉佩样式', 'pendantStyle', [['mini','迷你玉佩'],['full','完整玉佩']]);
     const items = [

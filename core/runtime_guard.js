@@ -7,7 +7,7 @@
  * 3. 记录启动阶段、活跃 iframe 实例、资源加载数、Observer 扫描/高度同步频次及异常原因，供原生诊断抽屉零开销查看。
  */
 
-export const RUNTIME_VERSION = '2.0.13';
+export const RUNTIME_VERSION = '2.0.14';
 export const BOOT_TRACE_KEY = 'hcx.yudie.bootTrace.v1';
 export const DEFAULT_MODULE_SWITCHES = Object.freeze({
   opening: true,

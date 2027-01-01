@@ -990,3 +990,53 @@
 #hcx-jade-root[data-text-only="1"] .hcx-head {
   background-image: none !important;
 }
+
+/* Inline story cards, scoped to the companion card's own mounts. */
+.hcx-inline-mount .hcx-story {
+  --ink:#eee4ca; --accent:#e9c889; --line:#ad895267;
+  position:relative; isolation:isolate; overflow:hidden; box-sizing:border-box;
+  margin:14px 0; padding:13px clamp(13px,2vw,23px) 17px;
+  border:1px solid var(--line); border-radius:12px;
+  background:radial-gradient(ellipse at 90% 0,#39545445,transparent 60%),linear-gradient(115deg,#142c30,#101f26);
+  box-shadow:inset 0 0 0 4px #101d2322,inset 0 0 0 5px #e0c48910;
+  color:var(--ink); font:normal 16px/1.8 "Songti SC","Noto Serif SC",SimSun,serif;
+}
+.hcx-inline-mount .hcx-story[data-kind=mirror] {
+  --accent:#e3ceac; background:radial-gradient(ellipse at 95% 0,#644b6880,transparent 55%),linear-gradient(120deg,#1e2536,#191d2a);
+}
+
+.hcx-inline-mount .hcx-story button {
+  display:flex; align-items:center; gap:10px; background:none!important; border:0!important;
+  box-shadow:none!important; padding:0; margin:0; min-height:38px; cursor:pointer;
+  color:var(--accent)!important; line-height:1.5; font-family:inherit; font-size:14px;
+}
+.hcx-inline-mount .hcx-story button:is(:hover,:focus-visible) {color:#fff4ce!important}
+.hcx-story .hcx-story-head {width:100%; text-align:left}
+.hcx-story-head svg {width:36px;height:36px;flex:none}
+.hcx-story-head span {font:bold clamp(16px,1.3vw,19px)/1.5 "STKaiti",KaiTi,serif;letter-spacing:.08em}
+.hcx-story-head b {white-space:nowrap;font-size:14px;font-weight:500}
+.hcx-story-head i {flex:1;height:1px;background:linear-gradient(to right,var(--line),transparent)}
+.hcx-story-copy {cursor:pointer;margin:8px 2px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.hcx-story-copy>div {display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:baseline;margin-top:6px}
+.hcx-story-copy>div>span {color:var(--accent);font-size:14px;border-right:1px solid var(--line);padding-right:11px}
+.hcx-story-copy.is-short {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-height:5.4em}
+.hcx-inline-mount .hcx-story[data-kind=status] {display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-block:10px}
+.hcx-inline-mount .hcx-story[data-kind=status] .hcx-story-head {flex:1 1 178px}
+.hcx-story[data-kind=status] .hcx-story-head span {font-size:16px;letter-spacing:0}
+@media(max-width:550px){
+ .hcx-story-copy {font-size:15px}
+ .hcx-story-head svg {width:28px;height:28px}
+ .hcx-story-copy>div {display:block}
+ .hcx-story-copy>div>span {margin-right:9px}
+ .hcx-inline-mount .hcx-story[data-kind=status] button+button {margin-left:auto}
+}
+
+.hcx-inline-mount .hcx-story[data-kind=map] {
+  background:linear-gradient(105deg,#0b2727,#123434);
+}
+.hcx-story[data-kind=map]::before {
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='470' height='120' viewBox='0 0 470 120'%3E%3Ccircle fill='%23e5bf7d' opacity='.24' cx='308' cy='50' r='21'/%3E%3Cpath fill='%2388c8ba' opacity='.22' d='M0 120 75 97 91 98 164 61 183 67 213 51 230 52 254 28 262 40 277 45 293 63 323 72 392 35 400 43 415 45 470 76V120Z'/%3E%3Cpath fill='%23569e8c' opacity='.35' d='M95 120 221 78 232 82 243 66 253 63 274 83 311 90 357 65 363 68 370 63 383 69 401 65 419 48 428 55 448 44 470 52V120Z'/%3E%3Cpath fill='%2307252a' opacity='.74' d='M115 120 223 99 234 103 242 98 276 108 300 94 324 87 341 76 355 85 394 96 410 92 449 73 470 70V120Z'/%3E%3Cpath stroke='%23efd092' stroke-width='1.1' opacity='.68' fill='none' d='M168 35q5-3 10 2 2-6 11-7m-6 16q6-2 8 2 2-5 8-5m127-15q6-2 9 2 3-7 11-6'/%3E%3C/svg%3E") right bottom/auto 100% no-repeat;
+  opacity:.82;
+}
+@media(max-width:550px){.hcx-story[data-kind=map]::before{opacity:.46}}

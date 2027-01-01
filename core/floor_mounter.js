@@ -44,9 +44,9 @@ function isInsideOwnMount(node) {
 function nodeMayAffectFloorHost(node) {
   if (!node || node.nodeType !== 1) return false;
   if (node.classList?.contains('hcx-inline-mount')) return false;
-  if (node.classList?.contains('hcx-floor-host')) return true;
+  if (node.matches?.('.hcx-floor-host,.custom-hcx-floor-host,[data-hcx-kind],.mes_text,.custom-hcx-fallback-box,.hcx-fallback-box')) return true;
   if (node.classList?.contains('mes') || node.hasAttribute?.('mesid')) return true;
-  return Boolean(node.querySelector && node.querySelector('.hcx-floor-host[data-hcx-kind]'));
+  return Boolean(node.querySelector && node.querySelector('[data-hcx-kind],.custom-hcx-floor-host,.hcx-floor-host'));
 }
 
 export function createFloorMounter({
@@ -320,39 +320,64 @@ export function createFloorMounter({
     });
   }
 
+  function storyCard(rec) {
+    const kind = rec.kind;
+    const card = document.createElement('div');
+    card.className = 'hcx-story';
+    card.dataset.kind = kind;
+    const icon = kind === 'map'
+      ? '<circle cx="31" cy="11" r="4"/><path d="M3 31 16 10l13 21M22 20l5-5 12 16H3m8-13 5 2 4-3M8 36h24"/>'
+      : kind === 'mirror'
+      ? '<circle cx="21" cy="21" r="15"/><circle cx="21" cy="21" r="18" stroke-dasharray="1 4"/><path d="M23 10a11 11 0 1 0 9 16A12 12 0 0 1 23 10ZM30 11v8m-4-4h8"/>'
+      : '<path d="M21 2 39 21 21 40 3 21ZM21 10l10 11-10 11-10-11Z"/><circle cx="21" cy="21" r="3"/>';
+    const status = kind === 'status';
+    const title = status ? '问仙玉牒' : KIND_LABELS[kind].replace('2.5D ', '· ');
+    const label = ({map:'展卷',mirror:'照见',msg:'阅信',forum:'阅报',quest:'揭榜',status:'查阅'})[kind] || '展开';
+    card.innerHTML = `<button type="button" class="hcx-story-head" ${status?'data-hcx-open="terminal"':'data-hcx-expand-scene="1"'}><svg viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg><span>${title}</span><i></i><b>${label} 〉</b></button>`;
+    if (status) {
+      card.insertAdjacentHTML('beforeend','<button type="button" data-hcx-open="map">九州舆图 〉</button>');
+      return card;
+    }
+    card.dataset.hcxSceneStatic = '1';
+    const body = document.createElement('div');
+    body.className = 'hcx-story-copy';
+    const text = rec.payload.trim();
+    const pairs = kind === 'mirror' ? text.split(/[｜|]/).map(s=>s.trim()) : [];
+    if (pairs.length === 4 && pairs[0].length <= 8 && pairs[2].length <= 8) {
+      for (const i of [0,2]) {
+        const row = document.createElement('div');
+        const name = document.createElement('span');
+        name.textContent = pairs[i];
+        row.append(name,document.createTextNode(pairs[i+1]));
+        body.append(row);
+      }
+    } else body.textContent = text;
+    if (text) card.append(body);
+    if (text.length > 180 || text.split('\n').length > 4) {
+      body.classList.add('is-short');
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.textContent = '查看全文';
+      more.onclick = () => {more.textContent = body.classList.toggle('is-short') ? '查看全文' : '收起全文';};
+      card.append(more);
+    }
+    return card;
+  }
+
   function renderStaticSceneEntry(rec) {
     destroyRecordHandle(rec);
     withSelfDomMutation(() => {
       if (rec.fallbackEl) rec.fallbackEl.style.display = 'none';
-      rec.mountBox.innerHTML =
-        `<div class="hcx-floor-shortcut hcx-scene-safe-bar" data-hcx-scene-static="1">` +
-          `<div class="hcx-floor-shortcut-info">` +
-            `<strong>✦ ${KIND_LABELS[rec.kind] || rec.kind}</strong>` +
-            `<span>手机安全启动：按需点击展开，关闭或离屏后自动释放内存</span>` +
-          `</div>` +
-          `<div class="hcx-floor-shortcut-acts">` +
-            `<button type="button" class="hcx-btn hcx-btn-gold" data-hcx-expand-scene="1">展开面板</button>` +
-            `<button type="button" class="hcx-btn" data-hcx-show-raw="1">看原文</button>` +
-          `</div>` +
-        `</div>`;
+      rec.mountBox.replaceChildren(storyCard(rec));
       rec.mountBox.onclick = (e) => {
-        if (e.target.closest('[data-hcx-expand-scene]')) {
-          rec.userExpanded = true;
-          rec.inView = true;
-          mountInteractive(rec.hostEl, rec);
-        } else if (e.target.closest('[data-hcx-show-raw]')) {
-          if (rec.fallbackEl) {
-            const shown = rec.fallbackEl.style.display !== 'none';
-            rec.fallbackEl.style.display = shown ? 'none' : '';
-          }
-        }
+        if (rec.mounting || !e.target.closest('.hcx-story') || (e.target.closest('button') && !e.target.closest('[data-hcx-expand-scene]')) || (!e.target.closest('button') && window.getSelection()?.toString())) return;
+        rec.userExpanded = true;
+        rec.inView = true;
+        mountInteractive(rec.hostEl, rec);
       };
     });
   }
 
-  /**
-   * 休眠并物理销毁屏幕外内联 iframe，保留占位高度防止长聊天滚动跳动
-   */
   function hibernateRecord(rec) {
     clearRecycleTimer(rec);
     if (!rec.handle) return;
@@ -454,17 +479,7 @@ export function createFloorMounter({
     withSelfDomMutation(() => {
       if (rec.fallbackEl) rec.fallbackEl.style.display = 'none';
       const box = rec.mountBox;
-      box.innerHTML =
-        `<div class="hcx-floor-shortcut">` +
-          `<div class="hcx-floor-shortcut-info">` +
-            `<strong>✦ 问仙玉牒已接管本楼状态</strong>` +
-            `<span>六大分页与九州 2.5D 舆图已迁入独立扩展，正文零负重</span>` +
-          `</div>` +
-          `<div class="hcx-floor-shortcut-acts">` +
-            `<button type="button" class="hcx-btn" data-hcx-open="terminal">打开问仙玉牒</button>` +
-            `<button type="button" class="hcx-btn" data-hcx-open="map">九州 2.5D 舆图</button>` +
-          `</div>` +
-        `</div>`;
+      box.replaceChildren(storyCard(rec));
       box.onclick = (e) => {
         const b = e.target.closest('[data-hcx-open]');
         if (!b) return;
@@ -637,7 +652,7 @@ export function createFloorMounter({
 
     const existing = mountedMap.get(hostEl);
     if (existing) {
-      if (existing.sig === sig) {
+      if (existing.sig === sig && existing.mountBox.parentElement === hostEl && existing.fallbackEl === hostEl.querySelector(".hcx-fallback-box") && (existing.mounting || existing.mountBox.hasChildNodes())) {
         // 幂等保护：已存在同签名节点，绝不重复销毁重建
         return;
       }
@@ -698,6 +713,7 @@ export function createFloorMounter({
       return;
     }
 
+    if (shouldHideKind(kind,rec)) { renderHiddenBar(rec); return; }
     if (safeFlags.sceneManual) {
       renderStaticSceneEntry(rec);
       if (io) io.observe(hostEl);
@@ -787,6 +803,53 @@ export function createFloorMounter({
     return 1;
   }
 
+  // Some renderers rename classes or drop data attributes. Match only the
+  // protocol wrappers or an exact fallback title and its expected sibling.
+  function findStoryHosts(root) {
+    const hosts = new Set();
+    const select = '[data-hcx-kind],.hcx-floor-host,.custom-hcx-floor-host';
+    const titles = new Map([...SCENE_HIDEABLE].map(k=>['【'+KIND_LABELS[k]+'】',k]));
+    titles.set('《问仙玉牒 · 天机终端》','status');
+    for (const el of root.querySelectorAll(select)) {
+      if (el.closest('.hcx-inline-mount, [is_user="true"], [is_system="true"]')) continue;
+      const kind = el.dataset.hcxKind;
+      if (!INLINE_KINDS.has(kind)) continue;
+      if (!el.matches('.hcx-floor-host,.custom-hcx-floor-host,[data-hcx-protocol="2"]')) continue;
+      el.classList.add('hcx-floor-host');
+      hosts.add(el);
+    }
+    for (const title of root.querySelectorAll('.mes_text strong,.custom-hcx-fallback-box strong,.hcx-fallback-box strong')) {
+      const kind = titles.get(title.textContent.trim());
+      if (!kind || title.closest('.hcx-inline-mount, [is_user="true"], [is_system="true"],pre,code')) continue;
+      const box=title.parentElement;
+      if (!box || !box.matches('div') || box.children.length!==2 || box.firstElementChild!==title) continue;
+      const raw=title.nextElementSibling;
+      if (kind==='status' ? !raw.matches('p') || !raw.textContent.includes('问仙玉牒') : !raw.matches('pre')) continue;
+      let host=box.parentElement;
+      if (!host || host.dataset.hcxKind && host.dataset.hcxKind!==kind) continue;
+      if (!hosts.has(host)) {
+        if (!box.closest('.mes,[mesid],[data-mesid],[data-floor-index]')) continue;
+        if (!host.matches('div') || host.children.length!==1 || host.matches('.mes_text,.mes,[mesid]')) {
+          host=document.createElement('div');
+          box.before(host);
+          host.append(box);
+        }
+        host.dataset.hcxKind=kind;
+        host.classList.add('hcx-floor-host');
+        hosts.add(host);
+      }
+      box.classList.add('hcx-fallback-box');
+      if (kind!=='status') raw.classList.add('hcx-fallback-raw');
+    }
+    for(const host of hosts) {
+      const box = host.querySelector(':scope > .custom-hcx-fallback-box');
+      if(box) box.classList.add('hcx-fallback-box');
+      const raw = host.querySelector('.custom-hcx-fallback-raw');
+      if(raw) raw.classList.add('hcx-fallback-raw');
+    }
+    return hosts;
+  }
+
   function scanNow() {
     if (!active) return;
     if (scanDebounceTimer) {
@@ -802,7 +865,7 @@ export function createFloorMounter({
       }
     }
     const root = getScanRoot() || document;
-    const nodes = root.querySelectorAll('.hcx-floor-host[data-hcx-kind]');
+    const nodes = findStoryHosts(root);
     let sawOpening = false;
     for (const el of nodes) {
       if (el.getAttribute('data-hcx-kind') === 'opening') sawOpening = true;
@@ -838,7 +901,7 @@ export function createFloorMounter({
     if (active) return;
     active = true;
     if (openingOnly) {
-      scanOpeningOnly();
+      scanNow();
       return;
     }
     const chatRoot = getChatContainer();

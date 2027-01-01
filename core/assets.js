@@ -150,6 +150,7 @@ export function createAssetManager({ baseUrl = null, disableAssets = false, text
     }
   })();
 
+  const portraitsMediumBase = new URL('../assets/portraits_medium/', import.meta.url).href;
   const requestedUrls = new Set();
   const webpRequestedUrls = new Set();
   const portraitRequestedUrls = new Set();
@@ -182,10 +183,10 @@ export function createAssetManager({ baseUrl = null, disableAssets = false, text
     return url;
   }
 
-  function resolveStarThumb(personId) {
+  function resolveStarThumb(personId, size = 'thumb') {
     const id = String(personId || '').trim();
     if (textOnly || forceMissing || !id || !STAR_PORTRAIT_SET.has(id)) return null;
-    const url = `${portraitsThumbBase}${id}.webp`;
+    const url = `${size === 'medium' ? portraitsMediumBase : portraitsThumbBase}${id}.webp`;
     requestedUrls.add(url);
     thumbRequestedUrls.add(url);
     return url;

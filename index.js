@@ -364,6 +364,7 @@ export class WenxianYudieController {
           typeof document !== 'undefined' &&
           Boolean(document.querySelector('.hcx-floor-host[data-hcx-kind="opening"]:not([data-hcx-mounted])'));
         if (hasOpenHost) this.ensureOpeningFloorEntryOnce();
+        this.floorMounter?.scheduleScan(90);
       }
     };
 
@@ -386,9 +387,8 @@ export class WenxianYudieController {
           boundCount += 1;
         }
       }
-      const msgRenderedEv = et.MESSAGE_RENDERED || 'message_rendered';
-      if (this.bindEventSource(es, msgRenderedEv, onMessageRendered, stagedCleanups, 'globalListeners')) {
-        boundCount += 1;
+      for (const ev of new Set([et.MESSAGE_RENDERED || 'message_rendered', et.CHARACTER_MESSAGE_RENDERED || 'character_message_rendered'])) {
+        if (this.bindEventSource(es, ev, onMessageRendered, stagedCleanups, 'globalListeners')) boundCount += 1;
       }
       if (typeof window !== 'undefined') {
         const onRouteChange = () => {
@@ -475,6 +475,7 @@ export class WenxianYudieController {
       }
       if (kind === 'gen_end') {
         this.bridge.setGenerating(false);
+        this.floorMounter?.scheduleScan(160);
         scheduleBgRefresh('generation_ended', { scanFloors: true, retry: true });
         return;
       }
@@ -487,6 +488,7 @@ export class WenxianYudieController {
         return;
       }
       if (kind === 'msg_changed') {
+        if (this.getSafeBootFlags().zeroTouchBoot) this.floorMounter?.scheduleScan(180);
         this.bridge.setGenerating(false);
         if (
           evName === 'message_deleted' ||
@@ -842,13 +844,14 @@ export class WenxianYudieController {
       getTextOnly: () => Boolean(this.textOnlyNoImages),
       getQuickHideScenes: () => Boolean(this.ui?.quickHideScenes),
       getModuleSwitches: () => this.moduleSwitches,
-      getSafeBootFlags: () => this.getSafeBootFlags(),
+      getSafeBootFlags: () => ({ ...this.getSafeBootFlags(), sceneManual: true }),
       onOpenDrawer: (tab) => this.ui?.open(tab),
       onStateMutated: (res) => {
         if (res?.latest) this.ui?.setReadResult(res.latest);
       },
     });
     this.floorMounter.start({ observeMutations, openingOnly });
+    if (openingOnly) this.floorMounter.scheduleScan(350);
   }
 
   stopFloorMounter() {

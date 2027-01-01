@@ -132,7 +132,7 @@ export async function mountPanelHost({
         const hit =
           size === 'full'
             ? assets?.resolveStarPortrait?.(id)
-            : assets?.resolveStarThumb?.(id) || assets?.resolveStarPortrait?.(id);
+            : assets?.resolveStarThumb?.(id, size) || assets?.resolveStarPortrait?.(id);
         if (hit) return hit;
       }
       return assets?.getSectFallback ? assets.getSectFallback(Number(sectIdx) || 0) : LAZY_PLACEHOLDER_SVG;

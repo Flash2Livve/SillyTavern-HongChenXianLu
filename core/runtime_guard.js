@@ -96,8 +96,9 @@ export function detectRuntimeEnv() {
     isTouchMobile,
     isNarrowViewport,
     prefersReducedMotion,
-    // 手机端安全启动默认开启范围：真机 iOS / 触屏手机 / 窄屏视口
-    defaultOpeningSafeBoot: isIOS || isTouchMobile || isNarrowViewport,
+    // 手机端默认直接自动展开首楼四步开局页（需要时仍可在诊断页手动开启安全启动）；
+    // 正文场景面板与 iOS 零全聊天监听保持轻量防崩策略
+    defaultOpeningSafeBoot: false,
     defaultSceneSafeBoot: isIOS || isTouchMobile,
     // iOS 零侵入极简启动：进入聊天时不自动读档、不挂 MutationObserver、不改聊天 DOM，只亮轻量玉佩
     defaultZeroTouchBoot: isIOS,

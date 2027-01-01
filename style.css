@@ -1040,3 +1040,68 @@
   opacity:.82;
 }
 @media(max-width:550px){.hcx-story[data-kind=map]::before{opacity:.46}}
+
+
+/* === v2.0.13-fine: 全页精修外壳与「更多」收纳菜单 === */
+#hcx-jade-root.hcx-fine .hcx-panel{container-type:inline-size}
+#hcx-jade-root.hcx-fine .hcx-head{padding:8px 12px 10px;gap:4px}
+#hcx-jade-root.hcx-fine .hcx-head-top{position:relative;gap:9px}
+#hcx-jade-root.hcx-fine .hcx-title{letter-spacing:.1em}
+#hcx-jade-root.hcx-fine .hcx-tools{gap:6px}
+#hcx-jade-root.hcx-fine .hcx-tools button{min-height:37px;min-width:42px;padding:0 10px}
+#hcx-jade-root.hcx-fine .hcx-drag-bar{height:7px}
+@container (max-width:735px){
+#hcx-jade-root.hcx-fine .hcx-tools{display:grid;width:100%;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:minmax(0,1fr);gap:5px}
+#hcx-jade-root.hcx-fine .hcx-brand{min-height:36px}
+#hcx-jade-root.hcx-fine .hcx-tools button{min-width:0;padding:0 1px;min-height:36px}
+#hcx-jade-root.hcx-fine .hcx-tools .hcx-btn-close{position:absolute;right:0;top:0;width:39px;height:36px;font-size:18px}
+}
+@container (max-width:370px){#hcx-jade-root.hcx-fine .hcx-tools button{font-size:12px}#hcx-jade-root.hcx-fine .hcx-head{padding:7px 8px}}
+#tidy{display:none}
+@container(max-width:735px){
+ #hcx-jade-root.hcx-fine #tidy{position:absolute;top:0;right:49px;display:inline-flex;width:92px;min-height:36px;color:var(--hcx-shine);padding:0 5px;gap:4px;letter-spacing:.5px;font-size:12px}
+ #hcx-jade-root.hcx-fine.is-folded .hcx-tools{display:none}
+ #hcx-jade-root.hcx-fine.is-folded .hcx-btn-close{display:inline-flex}
+ #hcx-jade-root.hcx-fine.is-folded .hcx-tools{display:contents}
+}
+@container (max-width:340px){#hcx-jade-root.hcx-fine #tidy{width:80px;right:43px}}
+#hcx-jade-root #tidy{display:none}
+@container (min-width:736px){#hcx-jade-root.hcx-fine #tidy{display:inline-flex;order:1}#hcx-jade-root.hcx-fine .hcx-tools{order:2}#hcx-jade-root.hcx-fine .hcx-brand{margin-right:auto}}
+#hcx-jade-root.hcx-fine .hcx-btn,#hcx-jade-root.hcx-fine .hcx-tools button,#hcx-jade-root.hcx-fine #tidy{min-height:44px!important;min-width:44px}
+#hcx-jade-root.hcx-fine #tidy{min-width:78px}
+#hcx-jade-root.hcx-fine .hcx-head-top{gap:6px}
+#hcx-jade-root.hcx-fine .hcx-brand{min-height:44px}
+#hcx-jade-root.hcx-fine .hcx-head{gap:3px;padding-block:5px 7px}
+@container(max-width:735px){#hcx-jade-root.hcx-fine #tidy{right:50px}#hcx-jade-root.hcx-fine .hcx-tools button{min-width:0}#hcx-jade-root.hcx-fine .hcx-tools .hcx-btn-close{min-width:44px}}
+@media(max-height:510px){
+ #hcx-jade-root.hcx-fine .hcx-brand{min-height:34px}
+ #hcx-jade-root.hcx-fine .hcx-head{padding-block:3px}
+ #hcx-jade-root.hcx-fine .hcx-title{font-size:16px}
+}
+@media(max-height:520px){
+}
+#hcx-jade-root.hcx-fine .hcx-diag-switch-row{gap:12px;padding-block:12px;align-items:center}
+#hcx-jade-root.hcx-fine .hcx-diag-switch-info{min-width:0;line-height:1.6}
+#hcx-jade-root.hcx-fine .hcx-diag-switch-row button{flex:0 0 auto;padding-inline:12px!important}
+#hcx-jade-root.hcx-fine .hcx-diag-log{overflow-wrap:anywhere;font-size:13px;line-height:1.65}
+#hcx-jade-root.hcx-fine .hcx-kv-grid{gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr))}
+#hcx-jade-root.hcx-fine .hcx-kv{min-width:0;overflow-wrap:anywhere;line-height:1.5}
+#hcx-jade-root.hcx-fine .hcx-card .hcx-btn{white-space:normal;padding:5px 9px;line-height:1.5}
+#hcx-jade-root.hcx-fine summary{min-height:44px;align-content:center;line-height:1.6}
+#menuButton,#toolsLayer[hidden],#hcx-jade-root:not(.hcx-fine) #toolsLayer{display:none!important}
+#hcx-jade-root.hcx-fine #tidy,#hcx-jade-root.hcx-fine .hcx-tools button[data-hcx-act]:not([data-hcx-act=toggle-map],[data-hcx-act=close]){display:none!important}
+#hcx-jade-root.hcx-fine .hcx-head-top{flex-wrap:nowrap;gap:4px;justify-content:space-between}
+#hcx-jade-root.hcx-fine .hcx-tools{display:flex!important;flex:none;width:auto;align-items:center;gap:6px;flex-wrap:nowrap}
+#hcx-jade-root.hcx-fine .hcx-tools .hcx-btn{position:static;min-width:44px;min-height:44px;padding:0 10px;font-size:14px}
+#hcx-jade-root.hcx-fine .hcx-tools #menuButton{display:inline-flex!important;color:var(--hcx-shine)}
+#hcx-jade-root.hcx-fine .hcx-tools #menuButton[aria-expanded=true]{border-color:var(--hcx-gold);background:var(--hcx-jade-soft)}
+#hcx-jade-root.hcx-fine .hcx-tools .hcx-btn-close{font-size:19px}
+#hcx-jade-root.hcx-fine .hcx-brand{margin-right:auto}
+#hcx-jade-root.hcx-fine .hcx-title{white-space:nowrap}
+#hcx-jade-root #toolsLayer{position:absolute;inset:0;z-index:100;pointer-events:auto;background:#02090933;display:flex;align-items:flex-start;justify-content:flex-end;padding:6px 10px 10px}
+#hcx-jade-root #moreTools{background:var(--hcx-card);border:1px solid var(--hcx-line-strong);box-shadow:var(--hcx-shadow);border-radius:12px;width:218px;max-height:100%;overflow-y:auto;padding:4px 10px;overscroll-behavior:contain}
+#moreTools button{display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:0;margin:0;color:var(--hcx-ink);font:14px var(--hcx-font-sans);padding:0 9px;min-height:46px;cursor:pointer}
+#moreTools button+button{border-top:1px solid var(--hcx-line)}
+#moreTools button span{color:var(--hcx-gold);font-size:13px}
+#moreTools button:is(:hover,:focus-visible){background:var(--hcx-jade-soft);border-radius:6px}
+@container(max-width:370px){#hcx-jade-root.hcx-fine .hcx-tools .hcx-btn{padding-inline:6px;font-size:13px}#hcx-jade-root.hcx-fine .hcx-tools{gap:4px}#hcx-jade-root.hcx-fine .hcx-title{font-size:16px}}

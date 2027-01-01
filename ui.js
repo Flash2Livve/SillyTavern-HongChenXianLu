@@ -190,6 +190,7 @@ export class WenxianYudieUI {
 
     const root = document.createElement('div');
     root.id = 'hcx-jade-root';
+    root.className = 'hcx-fine';
     root.setAttribute('data-theme', this.theme);
     root.setAttribute('data-lite', this.lite ? '1' : '0');
     if (this.textOnlyMode) root.setAttribute('data-text-only', '1');
@@ -220,7 +221,7 @@ export class WenxianYudieUI {
               `<button type="button" class="hcx-btn" data-hcx-act="theme" aria-label="切换青玉与宣纸配色" title="切换青玉/宣纸配色"></button>` +
               `<button type="button" class="hcx-btn" data-hcx-act="lite" aria-label="切换省电模式" title="切换省电/全效"></button>` +
               `<button type="button" class="hcx-btn" data-hcx-act="toggle-diag" aria-label="打开诊断与模块开关" title="查看启动诊断、模块独立开关与纯文字无图排查模式">诊断</button>` +
-              `<button type="button" class="hcx-btn hcx-btn-close" data-hcx-act="close" aria-label="最小化回玉佩" title="最小化缩回玉佩原位置">—</button>` +
+              `<button type="button" class="hcx-btn" id="menuButton" data-hcx-act="more-menu" aria-expanded="false" aria-controls="moreTools" aria-label="更多操作">更多</button><button type="button" class="hcx-btn hcx-btn-close" data-hcx-act="close" aria-label="最小化回玉佩" title="最小化缩回玉佩原位置">—</button>` +
             `</div>` +
           `</div>` +
         `</header>` +
@@ -232,7 +233,7 @@ export class WenxianYudieUI {
           `<span class="hcx-foot-status">只读查看 · 改档请用原卡状态栏</span>` +
           `<span>v2.0.13</span>` +
         `</footer>` +
-        `<div class="hcx-resize-handle" data-hcx-resize="se" aria-hidden="true" title="拖拽调整窗口大小"></div>` +
+        `<div id="toolsLayer" hidden><div id="moreTools" role="group" aria-label="更多操作"></div></div><div class="hcx-resize-handle" data-hcx-resize="se" aria-hidden="true" title="拖拽调整窗口大小"></div>` +
       `</aside>`;
 
     this.mountRoot.appendChild(root);
@@ -1095,6 +1096,104 @@ export class WenxianYudieUI {
     }
   }
 
+  dismissMoreMenu() {
+    const layer = this.root?.querySelector('#toolsLayer');
+    const btn = this.root?.querySelector('#menuButton');
+    if (layer && !layer.hidden) layer.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  toggleFoldOverview() {
+    this.overviewFolded = !this.overviewFolded;
+    if (this.root) this.root.classList.toggle('is-folded', this.overviewFolded);
+    try {
+      const iframe = this.scrollEl?.querySelector('iframe');
+      if (iframe?.contentDocument?.body) {
+        iframe.contentDocument.body.classList.toggle('folded', this.overviewFolded);
+      }
+    } catch {}
+  }
+
+  toggleMoreMenu() {
+    const panel = this.panelEl;
+    const layer = this.root?.querySelector('#toolsLayer');
+    const menu = this.root?.querySelector('#moreTools');
+    const more = this.root?.querySelector('#menuButton');
+    const bar = panel?.querySelector('.hcx-tools');
+    if (!panel || !layer || !menu || !more || !bar) return;
+    if (!layer.hidden) {
+      this.dismissMoreMenu();
+      return;
+    }
+    menu.replaceChildren();
+    const isMobile = typeof window !== 'undefined' && window.matchMedia?.('(max-width:767px)')?.matches;
+    const items = [
+      ['wide', '切换窗口'],
+      ['tidy', '概览'],
+      ['theme', '主题'],
+      ['lite', '特效'],
+      ['quickhide', '正文快关'],
+      ['refresh', '刷新楼层'],
+      ['toggle-diag', '诊断与开关'],
+    ];
+    for (const [key, name] of items) {
+      if (key === 'tidy') {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.option = 'tidy';
+        b.textContent = this.overviewFolded ? '展开概览' : '收起概览';
+        const tag = document.createElement('span');
+        tag.textContent = '›';
+        b.append(tag);
+        b.onclick = () => {
+          this.dismissMoreMenu();
+          this.toggleFoldOverview();
+        };
+        menu.append(b);
+        continue;
+      }
+      const source = bar.querySelector('[data-hcx-act="' + key + '"]');
+      if (!source || source.style.display === 'none' || (key === 'wide' && isMobile)) continue;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.option = key;
+      const value = (source.textContent || '').trim();
+      const label =
+        key === 'wide'
+          ? '切换至' + value
+          : key === 'toggle-diag' && value === '返回'
+            ? '返回面板'
+            : name;
+      const extra =
+        key === 'theme' || key === 'lite'
+          ? value
+          : key === 'quickhide'
+            ? value === '已快关'
+              ? '已开启'
+              : '已关闭'
+            : '›';
+      b.textContent = label;
+      const tag = document.createElement('span');
+      tag.textContent = extra;
+      b.append(tag);
+      b.onclick = () => {
+        this.dismissMoreMenu();
+        source.click();
+      };
+      menu.append(b);
+    }
+    const headEl = panel.querySelector('.hcx-head');
+    if (headEl) layer.style.top = headEl.offsetHeight + 'px';
+    layer.hidden = false;
+    more.setAttribute('aria-expanded', 'true');
+    if (!layer._hcxBound) {
+      layer._hcxBound = true;
+      layer.addEventListener('click', (e) => {
+        if (e.target === layer) this.dismissMoreMenu();
+      });
+    }
+  }
+
   close() {
     if (!this.mounted) return;
     this.openState = false;
@@ -1240,7 +1339,12 @@ export class WenxianYudieUI {
   }
 
   async handleAction(act, btnEl) {
+    if (act === 'more-menu') {
+      this.toggleMoreMenu();
+      return;
+    }
     if (act === 'close') {
+      this.dismissMoreMenu();
       this.close();
       return;
     }

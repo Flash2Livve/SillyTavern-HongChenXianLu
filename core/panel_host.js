@@ -593,6 +593,9 @@ export async function mountPanelHost({
     `window.eventOn=window.TavernHelper.eventOn;` +
     `try{` +
       `document.documentElement.setAttribute('data-hcx-mode',${JSON.stringify(mode)});` +
+      `document.documentElement.setAttribute('data-hcx-panel',${JSON.stringify(panelKey)});` +
+      `document.documentElement.classList.toggle('light',${theme === 'paper' ? 'true' : 'false'});` +
+      `${panelKey === 'opening' ? `document.documentElement.classList.toggle('dark',${theme !== 'paper' ? 'true' : 'false'});` : ''}` +
       `if(H.isTextOnly&&H.isTextOnly())document.documentElement.setAttribute('data-hcx-text-only','1');` +
       `localStorage.setItem('wx4.light',${theme === 'paper' ? "'1'" : "'0'"});` +
       `localStorage.setItem('wx4.perfLite',${lite ? "'1'" : "'0'"});` +
@@ -752,7 +755,11 @@ export async function mountPanelHost({
       const win = iframe.contentWindow;
       if (!doc) return;
       doc.documentElement.setAttribute('data-hcx-mode', mode);
+      doc.documentElement.setAttribute('data-hcx-panel', panelKey);
       doc.documentElement.classList.toggle('light', nextTheme === 'paper');
+      if (panelKey === 'opening') {
+        doc.documentElement.classList.toggle('dark', nextTheme !== 'paper');
+      }
       doc.documentElement.classList.toggle('lite', Boolean(nextLite));
       if (textOnly) doc.documentElement.setAttribute('data-hcx-text-only', '1');
       else doc.documentElement.removeAttribute('data-hcx-text-only');
@@ -760,6 +767,9 @@ export async function mountPanelHost({
         win?.localStorage?.setItem('wx4.light', nextTheme === 'paper' ? '1' : '0');
         win?.localStorage?.setItem('wx4.perfLite', nextLite ? '1' : '0');
       } catch {}
+      if (typeof win?.__HCX_SET_LIGHT__ === 'function') {
+        win.__HCX_SET_LIGHT__(nextTheme === 'paper');
+      }
       if (typeof win?.__HCX_SET_LITE__ === 'function') {
         win.__HCX_SET_LITE__(Boolean(nextLite));
       }

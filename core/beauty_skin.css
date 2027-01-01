@@ -1,7 +1,7 @@
 /* 《问仙玉牒》v2.0.1 · 深度融合一体化美化覆层（消除双层标题/重复按钮，强化青玉与宣纸古风层次） */
 
-/* 青玉：深青玉底 + 清透层次，减少纯黑大块和重复套框 */
-html:not(.light) {
+/* 青玉：深青玉底 + 清透层次，减少纯黑大块和重复套框（不误伤开局页宣纸模式） */
+html:not(.light):not([data-hcx-panel="opening"]) {
   --bg: #08161b !important;
   --surface: #0b1c23 !important;
   --surface2: #112831 !important;
@@ -12,6 +12,43 @@ html:not(.light) {
   --ink: #f4eee1 !important;
   --dim: #a9bdb8 !important;
   --line: rgba(230, 190, 108, 0.28) !important;
+}
+
+/* 开局页双色显式保护：宣纸固定深墨字、青玉固定浅金字，绝不撞色 */
+html[data-hcx-panel="opening"]:not(.dark) {
+  --ink: #153e38 !important;
+  --soft: #4e6259 !important;
+  --a: #8b5220 !important;
+  --base: #f6efdd !important;
+  --sheet: #fbf6e9ee !important;
+  --fill: #fffaf0d8 !important;
+  --primary: #11554c !important;
+  --on: #fff3cb !important;
+}
+html[data-hcx-panel="opening"].dark {
+  --ink: #f6efd9 !important;
+  --soft: #bdcdc3 !important;
+  --a: #f0cb86 !important;
+  --base: #0b2827 !important;
+  --sheet: #092523f2 !important;
+  --fill: #163f3eda !important;
+  --primary: #e9c68b !important;
+  --on: #10302c !important;
+}
+
+/* 宣纸主题下未选中寻芳阁卡池标签防泛白 */
+html.light .pool-card:not(.on) b {
+  color: #3c260a !important;
+  text-shadow: none !important;
+}
+html.light .pool-card:not(.on) em {
+  background: rgba(148, 99, 30, 0.18) !important;
+  color: #7a4b10 !important;
+  border-color: rgba(148, 99, 30, 0.42) !important;
+}
+html.light .pool-card:not(.on) small {
+  color: #5d4a32 !important;
+  text-shadow: none !important;
 }
 
 /* 宣纸：暖白宋纸 + 深墨正文 + 朱砂点缀 */

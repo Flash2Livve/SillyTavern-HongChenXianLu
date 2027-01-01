@@ -516,8 +516,20 @@ export function createFloorMounter({
     if (rec.kind === 'opening') {
       // 首楼未初始化 / 已建档未发消息 / 安全启动：幂等判断，绝不重复创建开局 iframe
       if (!rec.forceExpandOpening) {
-        const latest = await bridge.readLatestState();
-        if (!active || !hostEl.isConnected) return;
+        // Lock the record before the first await, including the manual/mobile path.
+        rec.mounting = true;
+        let latest;
+        try {
+          latest = await bridge.readLatestState();
+        } catch (err) {
+          if (active && mountedMap.get(hostEl) === rec) {
+            restoreRawFallback(rec, '读取开局状态失败，请刷新楼层重试。');
+          }
+          return;
+        } finally {
+          rec.mounting = false;
+        }
+        if (!active || !hostEl.isConnected || mountedMap.get(hostEl) !== rec || !isModuleEnabled('opening')) return;
         const pendingOpen = bridge.getPendingOpening?.(latest?.rawStatData || null) || null;
         if (pendingOpen && pendingOpen.text) {
           rec.openingState = 'pending_resend';
@@ -587,10 +599,10 @@ export function createFloorMounter({
           if (rec.kind === 'opening') rec.openingState = 'failed';
           restoreRawFallback(rec, `面板「${KIND_LABELS[rec.kind] || rec.kind}」加载异常（已保留原始纯文本，不影响继续聊天）：${String(err?.message || err)}`);
         },
-        isStale: () => !active || !hostEl.isConnected || !rec.mounting,
+        isStale: () => !active || !hostEl.isConnected || !rec.mounting || mountedMap.get(hostEl) !== rec,
       });
       if (!handle) return;
-      if (!active || !hostEl.isConnected) {
+      if (!active || !hostEl.isConnected || mountedMap.get(hostEl) !== rec) {
         handle.destroy();
         return;
       }
@@ -753,14 +765,43 @@ export function createFloorMounter({
    *    （「【红尘问仙开局】」/「红尘问仙录 · 开局问仙卷」/ 卡内开局按钮 / 待补发开局记录）兜底挂载独立开局宿主。
    */
   function ensureOpeningHostInFloor0() {
-    let found = 0;
     const root = getScanRoot() || document;
-    const existingHosts = root.querySelectorAll('.hcx-floor-host[data-hcx-kind="opening"]');
-    for (const el of existingHosts) {
-      prepareHostElement(el);
-      found += 1;
+    // Full scans and opening-only scans must elect the same host. Never move a live
+    // iframe: reparenting it resets the current step, form fields and selected rolls.
+    const selector = '[data-hcx-kind="opening"]:is(.hcx-floor-host,.custom-hcx-floor-host,[data-hcx-protocol="2"])';
+    const hosts = Array.from(root.querySelectorAll(selector)).filter(el =>
+      !el.closest('.hcx-inline-mount,[is_user="true"],[is_system="true"],pre,code') &&
+      !el.parentElement?.closest(selector) && (resolveMessageFloorIndex(el) ?? 0) === 0);
+    if (hosts.length) {
+      const current = hosts.find(el => mountedMap.get(el)?.handle) ||
+        hosts.find(el => mountedMap.get(el)?.mounting) ||
+        hosts.find(el => !el.classList.contains('hcx-floor-host-synth')) || hosts[0];
+      for (const el of hosts) {
+        if (el === current) {
+          if (el.hasAttribute('data-hcx-duplicate-opening')) {
+            el.removeAttribute('data-hcx-duplicate-opening');
+            el.hidden = false;
+          }
+          continue;
+        }
+        const rec = mountedMap.get(el);
+        if (rec) {
+          mountedMap.delete(el);
+          activeRecords.delete(rec);
+          destroyRecordHandle(rec);
+          rec.mountBox.remove();
+          if (rec.fallbackEl) rec.fallbackEl.style.display = '';
+        }
+        if (!el.hidden) {
+          el.setAttribute('data-hcx-duplicate-opening', '1');
+          el.hidden = true;
+        }
+      }
+      current.classList.add('hcx-floor-host');
+      current.querySelector(':scope > .custom-hcx-fallback-box')?.classList.add('hcx-fallback-box');
+      prepareHostElement(current);
+      return 1;
     }
-    if (found > 0) return found;
 
     const floor0El = findFloor0Container();
     const ctx = bridge.getStContext?.();
@@ -866,14 +907,10 @@ export function createFloorMounter({
     }
     const root = getScanRoot() || document;
     const nodes = findStoryHosts(root);
-    let sawOpening = false;
     for (const el of nodes) {
-      if (el.getAttribute('data-hcx-kind') === 'opening') sawOpening = true;
-      prepareHostElement(el);
+      if (el.getAttribute('data-hcx-kind') !== 'opening') prepareHostElement(el);
     }
-    if (!sawOpening) {
-      ensureOpeningHostInFloor0();
-    }
+    ensureOpeningHostInFloor0();
   }
 
   function scheduleScan(delayMs = 120) {
@@ -1050,6 +1087,10 @@ export function createFloorMounter({
       }
     });
     activeRecords.clear();
+    for (const el of getScanRoot()?.querySelectorAll('[data-hcx-duplicate-opening]') || []) {
+      el.removeAttribute('data-hcx-duplicate-opening');
+      el.hidden = false;
+    }
   }
 
   function getMountedCount() {

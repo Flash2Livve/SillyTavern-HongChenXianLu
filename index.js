@@ -237,7 +237,7 @@ export class WenxianYudieController {
     const mounted = Boolean(
       typeof document !== 'undefined' &&
       document.querySelector(
-        '.hcx-floor-host[data-hcx-kind="opening"] [data-hcx-opening-static], .hcx-floor-host[data-hcx-kind="opening"] iframe[data-hcx-panel="opening"]'
+        '.hcx-floor-host[data-hcx-kind="opening"]:not([data-hcx-duplicate-opening]) [data-hcx-opening-static], .hcx-floor-host[data-hcx-kind="opening"]:not([data-hcx-duplicate-opening]) iframe[data-hcx-panel="opening"]'
       )
     );
     return mounted;
@@ -363,7 +363,7 @@ export class WenxianYudieController {
       } else if (this.currentCardInfo?.writable) {
         const hasOpenHost =
           typeof document !== 'undefined' &&
-          Boolean(document.querySelector('.hcx-floor-host[data-hcx-kind="opening"]:not([data-hcx-mounted])'));
+          Boolean(document.querySelector('.hcx-floor-host[data-hcx-kind="opening"]:not([data-hcx-duplicate-opening]):not([data-hcx-mounted])'));
         if (hasOpenHost) this.ensureOpeningFloorEntryOnce();
         this.floorMounter?.scheduleScan(90);
       }
@@ -581,7 +581,7 @@ export class WenxianYudieController {
           if (!btn) return;
           e.preventDefault();
           this.ensureOpeningFloorEntryOnce();
-          const expandBtn = document.querySelector('.hcx-floor-host[data-hcx-kind="opening"] [data-hcx-expand-opening="1"]');
+          const expandBtn = document.querySelector('.hcx-floor-host[data-hcx-kind="opening"]:not([data-hcx-duplicate-opening]) [data-hcx-expand-opening="1"]');
           if (expandBtn) expandBtn.click();
         };
         document.addEventListener('click', onCardOpenBtn);
@@ -899,7 +899,7 @@ export class WenxianYudieController {
         onJumpToOpening: () => {
           this.ui?.close();
           this.ensureOpeningFloorEntryOnce();
-          const host = document.querySelector('.hcx-floor-host[data-hcx-kind="opening"]');
+          const host = document.querySelector('.hcx-floor-host[data-hcx-kind="opening"]:not([data-hcx-duplicate-opening])');
           if (host) {
             try { host.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
             const expandBtn = host.querySelector('[data-hcx-expand-opening="1"]');

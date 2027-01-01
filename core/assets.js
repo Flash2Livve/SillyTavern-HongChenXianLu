@@ -190,7 +190,7 @@ export function createAssetManager({ baseUrl = null, disableAssets = false, text
       if (/^p([0-5])$/.test(artKey)) return getSectFallback(Number(artKey[1]));
       return makeSvgPlaceholder(artKey || '山海');
     }
-    const url = `${webpBase}${fileName}`;
+    const url = `${webpBase}${fileName}?v=2.0.16`;
     requestedUrls.add(url);
     webpRequestedUrls.add(url);
     return url;

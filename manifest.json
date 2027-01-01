@@ -4,7 +4,7 @@
   "js": "index.js",
   "css": "style.css",
   "author": "红尘问仙录 · 问仙玉牒项目组",
-  "version": "2.0.15",
+  "version": "2.0.16",
   "auto_update": false,
   "minimum_client_version": "1.13.0",
   "hooks": {

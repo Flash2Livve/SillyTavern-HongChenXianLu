@@ -7,7 +7,7 @@
  * - 旧版 1.2.1 独立卡 / 手动绑定普通卡（writable === false）：自动保持优雅只读保护（「修士命卷」+「红尘名册」），
  *   绝不与旧卡双结算，同时完整继承 0.1.1 全部边界修复与回归保障。
  */
-const HCX_EXT_VERSION = '2.0.30';
+const HCX_EXT_VERSION = '2.0.32';
 const HCX_GITHUB_REPO = 'https://github.com/Flash2Livve/SillyTavern-HongChenXianLu';
 const HCX_REMOTE_MANIFEST = 'https://raw.githubusercontent.com/Flash2Livve/SillyTavern-HongChenXianLu/main/manifest.json';
 const HCX_REMOTE_COMMIT = 'https://api.github.com/repos/Flash2Livve/SillyTavern-HongChenXianLu/commits/main';
@@ -231,7 +231,7 @@ export class WenxianYudieUI {
             `<div class="hcx-brand">` +
               `<span class="hcx-seal-mini" aria-hidden="true">问仙</span>` +
               `<div class="hcx-title-wrap">` +
-                `<div class="hcx-title-line"><h2 class="hcx-title">问仙玉牒</h2><button type="button" class="hcx-ver-pill" data-hcx-act="check-update" title="点击检查最新版本并一键更新">v2.0.30</button></div>` +
+                `<div class="hcx-title-line"><h2 class="hcx-title">问仙玉牒</h2><button type="button" class="hcx-ver-pill" data-hcx-act="check-update" title="点击检查最新版本并一键更新">v2.0.32</button></div>` +
                 `<span class="hcx-sub">天字第壹号 · 红尘道侣命卷</span>` +
               `</div>` +
             `</div>` +
@@ -347,21 +347,7 @@ export class WenxianYudieUI {
       if (ds.moved) {
         this.suppressClickUntil = Date.now() + 300;
         const rect = this.pendantEl.getBoundingClientRect();
-        const vw = this.getViewportWidth();
-        const vh = this.getViewportHeight();
-        const bounds = this.computeSafeBounds(rect.width || 48, rect.height || 48);
-        const dropX = clamp(Math.round(rect.left), bounds.minLeft, bounds.maxLeft);
-        const dropY = clamp(Math.round(rect.top), bounds.minTop, bounds.maxTop);
-        this.pendantPos = { x: dropX, y: dropY };
-        const centerX = dropX + (rect.width || 48) / 2;
-        this.pendantSide = centerX < vw / 2 ? 'left' : 'right';
-        this.pendantTopRatio = clamp(dropY / Math.max(1, vh), 0.05, 0.9);
-        this.bridge.writePrefs({
-          side: this.pendantSide,
-          topRatio: this.pendantTopRatio,
-          pendantX: dropX,
-          pendantY: dropY,
-        });
+        this.savePendantPosition(rect.left, rect.top, rect.width || 48, rect.height || 48);
         this.positionPendant();
       }
     };
@@ -429,13 +415,21 @@ export class WenxianYudieUI {
 
     const finishPanelDrag = (e) => {
       if (!this.panelDragState || e.pointerId !== this.panelDragState.pointerId) return;
-      const moved = this.panelDragState.moved;
+      const { moved, origLeft, origTop } = this.panelDragState;
       this.panelDragState = null;
       this.rootEl?.classList.remove('is-panel-dragging');
       try {
         this.headEl?.releasePointerCapture?.(e.pointerId);
       } catch {}
       if (moved && this.winPos) {
+        // 只跟随面板实际移动量，排除展开时的自动避边、缩放和居中。
+        const a = this.pendantAnchor;
+        const dx = this.winPos.x - Math.round(origLeft);
+        const dy = this.winPos.y - Math.round(origTop);
+        if (a && (dx || dy)) {
+          const { x, y } = this.savePendantPosition(a.left + dx, a.top + dy, a.width, a.height);
+          Object.assign(a, { left: x, top: y, right: x + a.width, cx: x + a.width / 2, cy: y + a.height / 2 });
+        }
         this.bridge.writePrefs({ winX: this.winPos.x, winY: this.winPos.y });
       }
     };
@@ -655,6 +649,17 @@ export class WenxianYudieUI {
       rects.push({ left: r.left, top: r.top, width: r.width, height: r.height });
     }
     return rects;
+  }
+
+  savePendantPosition(left, top, width, height) {
+    const bounds = this.computeSafeBounds(width, height);
+    const x = clamp(Math.round(left), bounds.minLeft, bounds.maxLeft);
+    const y = clamp(Math.round(top), bounds.minTop, bounds.maxTop);
+    this.pendantPos = { x, y };
+    this.pendantSide = x + width / 2 < this.getViewportWidth() / 2 ? 'left' : 'right';
+    this.pendantTopRatio = clamp(y / Math.max(1, this.getViewportHeight()), 0.05, 0.9);
+    this.bridge.writePrefs({ side: this.pendantSide, topRatio: this.pendantTopRatio, pendantX: x, pendantY: y });
+    return this.pendantPos;
   }
 
   positionPendant() {
@@ -1095,6 +1100,9 @@ export class WenxianYudieUI {
       if (pr.width > 0 && pr.height > 0) {
         this.pendantAnchor = {
           left: pr.left,
+          right: pr.right,
+          width: pr.width,
+          height: pr.height,
           top: pr.top,
           cx: pr.left + pr.width / 2,
           cy: pr.top + pr.height / 2,
@@ -1123,7 +1131,7 @@ export class WenxianYudieUI {
       const maxLeft = Math.max(margin, Math.round(vw - width - margin));
       const maxTop = Math.max(margin, Math.round(vh - height - margin));
       const a = this.pendantAnchor;
-      const rawLeft = a.cx > vw / 2 ? Math.round(a.left + 48 - width) : Math.round(a.left);
+      const rawLeft = a.cx > vw / 2 ? Math.round(a.right - width) : Math.round(a.left);
       const rawTop = Math.round(a.top);
       this.winPos = {
         x: clamp(rawLeft, margin, maxLeft),
@@ -1443,25 +1451,7 @@ export class WenxianYudieUI {
 
   close() {
     if (!this.mounted) return;
-    if (this.openState && this.panelEl && this.isFloatingWindowMode()) {
-      const pr = this.panelEl.getBoundingClientRect();
-      if (pr.width > 0 && pr.height > 0) {
-        const bounds = this.computeSafeBounds(48, 48);
-        const vw = this.getViewportWidth();
-        const vh = this.getViewportHeight();
-        const nextX = clamp(Math.round(pr.right - 48), bounds.minLeft, bounds.maxLeft);
-        const nextY = clamp(Math.round(pr.top), bounds.minTop, bounds.maxTop);
-        this.pendantPos = { x: nextX, y: nextY };
-        this.pendantSide = nextX + 24 < vw / 2 ? 'left' : 'right';
-        this.pendantTopRatio = clamp(nextY / Math.max(1, vh), 0.05, 0.9);
-        this.bridge.writePrefs({
-          side: this.pendantSide,
-          topRatio: this.pendantTopRatio,
-          pendantX: nextX,
-          pendantY: nextY,
-        });
-      }
-    }
+    // 收起时沿用最后一次拖动的位置，不从面板右上角推算。
     this.dismissMoreMenu();
     this.openState = false;
     this.diagOpen = false;

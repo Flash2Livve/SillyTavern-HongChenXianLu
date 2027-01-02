@@ -361,6 +361,38 @@ export async function mountPanelHost({
     },
     storyMode: () => bridge.storyMode?.() || cachedRead?.rawStatData?.主角?.姓名模式 || "双名",
     getDisplayMode: () => cachedRead?.rawStatData?.主角?.姓名模式,
+    getFloorContextText: () => {
+      try {
+        const ctx = bridge.getStContext();
+        const chat = ctx?.chat;
+        const idx = resolveFloor();
+        if (!Array.isArray(chat) || !Number.isInteger(idx) || idx < 0 || idx >= chat.length) {
+          return { floorText: '', prevUserText: '' };
+        }
+        const readMsg = (m) => {
+          if (!m || typeof m !== 'object') return '';
+          const sw = Number(m.swipe_id ?? 0);
+          if (Array.isArray(m.swipes) && typeof m.swipes[sw] === 'string') return m.swipes[sw];
+          return typeof m.mes === 'string' ? m.mes : '';
+        };
+        const curRaw = readMsg(chat[idx]);
+        const floorText = curRaw
+          .replace(/<wenxian_mirror>[\s\S]*?<\/wenxian_mirror>/gi, '')
+          .replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '')
+          .trim();
+        let prevUserText = '';
+        for (let i = idx - 1; i >= Math.max(0, idx - 2); i--) {
+          const m = chat[i];
+          if (m && m.is_user && !m.is_system) {
+            prevUserText = readMsg(m).trim();
+            break;
+          }
+        }
+        return { floorText, prevUserText };
+      } catch {
+        return { floorText: '', prevUserText: '' };
+      }
+    },
     getSyncVariables: () => {
       let sdObj = null;
       let uiCacheObj = null;

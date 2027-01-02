@@ -4,7 +4,7 @@
   "js": "index.js",
   "css": "style.css",
   "author": "我将闪电搬起来",
-  "version": "2.0.39",
+  "version": "2.0.40",
   "auto_update": false,
   "minimum_client_version": "1.13.0",
   "hooks": {

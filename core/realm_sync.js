@@ -86,3 +86,36 @@ export function realmCorrections(text, stat) {
   }
   return [...changes.values()].filter(Boolean);
 }
+
+// Standalone for srcdoc too. Never feed rendered text back into chat or action payloads.
+export function storyNames(names) {
+  const original = new Map(), fantasy = new Map(), edits = new WeakMap();
+  for (const [n,x] of Object.entries(names)) {
+    const keys = [n,x,x+'（'+n+'）',x+' · '+n,n+'（'+x+'）'];
+    if (x.includes('·')) for (const sep of ['','•','・']) keys.push(x.replace('·',sep));
+    for (const key of keys) { original.set(key,n); fantasy.set(key,x); }
+  }
+  // Match existing aliases first (赵晴烟, 孙千刃) so repeated scans cannot append suffixes.
+  const pattern = new RegExp([...original.keys()].sort((a,b)=>b.length-a.length)
+    .map(k=>k.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&')).join('|'),'g');
+  function format(s,mode) {
+    const table = mode==='原名' ? original : fantasy;
+    return String(s).replace(pattern,k=>table.get(k));
+  }
+  function paint(root,mode) {
+    if (!root) return;
+    const walker=root.ownerDocument.createTreeWalker(root,4);
+    for (let node=walker.nextNode();node;node=walker.nextNode()) {
+      const prev=edits.get(node);
+      if (!prev && !mode) continue;
+      const raw=prev && prev.shown===node.data ? prev.raw : node.data;
+      pattern.lastIndex=0; if (!prev && !pattern.test(raw)) continue;
+      if (node.parentElement?.closest('script,style,textarea,select,code,pre,[contenteditable=true],[data-hcx-kind="opening"],[data-hcx-kind="status"],.mes_edit_textarea')) continue;
+      const shown=mode ? format(raw,mode) : raw;
+      if (shown!==node.data) node.data=shown;
+      if (shown===raw) edits.delete(node);
+      else edits.set(node,{raw,shown});
+    }
+  }
+  return {format,paint};
+}

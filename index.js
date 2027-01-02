@@ -1007,6 +1007,7 @@ export class WenxianYudieController {
       this.diagnostics.bump('uninitializedHits');
     }
     this.ui?.setReadResult(res);
+    this.floorMounter?.syncMode?.();
     return res;
   }
 

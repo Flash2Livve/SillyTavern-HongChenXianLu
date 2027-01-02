@@ -2270,6 +2270,14 @@ export function createHostBridge(customHost = null) {
       return !isHostGenerating() && tokensMatch(token,current) && current.lastMsgId===current.latestAiIdx &&
         !!msg && !msg.is_user && !msg.is_system && msg.mes===text;
     },
+    storyMode() {
+      const ctx=getStContext();
+      if (!ctx?.chat?.length) return null;
+      const confirmed=lastConfirmed && lastConfirmed.chatId===getChatId(ctx) && lastConfirmed.charKey===getCharacterKey(ctx)
+        ? lastConfirmed.rawStatData?.主角?.姓名模式 : null;
+      const mode=confirmed || readFloor0StatDataSync(ctx)?.主角?.姓名模式;
+      return ['原名','仙侠名'].includes(mode) ? mode : '双名';
+    },
     resetChatCache,
     setGenerating,
     readLatestState,

@@ -1,4 +1,4 @@
-import { plateNames } from './realm_sync.js';
+import { storyNames, plateNames } from './realm_sync.js';
 /**
  * 《问仙玉牒》v2.0.0 · 统一模块化面板沙箱宿主（按需加载 10 套界面 + 串行桥接代理 + 美化覆层）
  *
@@ -352,6 +352,7 @@ export async function mountPanelHost({
       cachedRead = fresh;
       return true;
     },
+    storyMode: () => bridge.storyMode?.() || cachedRead?.rawStatData?.主角?.姓名模式 || "双名",
     getDisplayMode: () => cachedRead?.rawStatData?.主角?.姓名模式,
     getSyncVariables: () => {
       let sdObj = null;
@@ -553,6 +554,7 @@ export async function mountPanelHost({
     `window.__HCX_HOST__=H;` +
     `(${installNameplates.toString()})(${JSON.stringify(plateNames)});` +
     `if(!H)return;` +
+    (mode==='inline' && !['opening','status'].includes(panelKey) ? `(${installStoryNames.toString()})(H,(${storyNames.toString()})(${JSON.stringify(plateNames)}));` : '') +
     `var lastAct='',prevNonConfirmAct='',lastLabel='',lastTab='';` +
     `window.__HCX_CLEAR_OP__=function(){lastAct='';prevNonConfirmAct='';lastLabel='';};` +
     `function captureOp(ev){` +
@@ -991,6 +993,7 @@ export async function mountPanelHost({
     hostId,
     panelKey,
     iframe,
+    syncStoryNames() { iframe.contentWindow?.__hcxPaintStory?.(); },
     getBoundContext: () => ({ ...boundCtx }),
     setFontSize,
     applyTheme: applyThemeInside,
@@ -1019,4 +1022,22 @@ function installNameplates(names) {
     if(!alias) return label;
     return '<span class="hcx-pair"><span class="hcx-primary">'+label+'</span><span class="hcx-alias">'+esc(alias)+'</span></span>';
   };
+}
+
+function installStoryNames(host,story) {
+  window.hcxLookupName = text=>story.format(text,'原名');
+  const paint=()=>{
+    story.paint(document.body,host.storyMode());
+    for (const seal of document.querySelectorAll('.jm-row .jade-ava.is-seal')) {
+      const name=seal.closest('.jm-row').querySelector('.jm-meta b')?.textContent;
+      if (name && seal.textContent!==Array.from(name)[0]) seal.textContent=Array.from(name)[0];
+    }
+  };
+  window.__hcxPaintStory=paint;
+  document.addEventListener('DOMContentLoaded',()=>{
+    paint();
+    const observer=new MutationObserver(paint);
+    observer.observe(document.body,{childList:true,subtree:true});
+    window.addEventListener('pagehide',()=>observer.disconnect(),{once:true});
+  },{once:true});
 }

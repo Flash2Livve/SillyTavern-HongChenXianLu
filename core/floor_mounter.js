@@ -8,6 +8,7 @@
  * 4. 四大模块独立开关与故障隔离：关闭或加载失败时立即恢复 .hcx-fallback-box 原始纯文本，不影响聊天操作。
  */
 
+import { storyNames, plateNames } from './realm_sync.js';
 import { mountPanelHost } from './panel_host.js';
 
 const INLINE_KINDS = new Set(['opening', 'status', 'map', 'msg', 'mirror', 'forum', 'quest', 'dual', 'break', 'trib']);
@@ -891,6 +892,23 @@ export function createFloorMounter({
     return hosts;
   }
 
+  const story = storyNames(plateNames);
+  let lastMode;
+  function syncNames(mode=bridge.storyMode?.()) {
+    const root=getScanRoot();
+    if (!root) return;
+    const chat=bridge.getStContext?.()?.chat;
+    for (const el of root.querySelectorAll('.mes_text')) {
+      const i=resolveMessageFloorIndex(el);
+      if (!(i>0) || chat?.[i]?.is_user || chat?.[i]?.is_system || el.closest('[is_user="true"],[is_system="true"]')) continue;
+      story.paint(el,mode);
+    }
+    if (lastMode!==mode) {
+      lastMode=mode;
+      for (const rec of activeRecords) rec.handle?.syncStoryNames?.();
+    }
+  }
+
   function scanNow() {
     if (!active) return;
     if (scanDebounceTimer) {
@@ -911,6 +929,7 @@ export function createFloorMounter({
       if (el.getAttribute('data-hcx-kind') !== 'opening') prepareHostElement(el);
     }
     ensureOpeningHostInFloor0();
+    syncNames();
   }
 
   function scheduleScan(delayMs = 120) {
@@ -1086,6 +1105,7 @@ export function createFloorMounter({
         mountedMap.delete(rec.hostEl);
       }
     });
+    syncNames(null);
     activeRecords.clear();
     for (const el of getScanRoot()?.querySelectorAll('[data-hcx-duplicate-opening]') || []) {
       el.removeAttribute('data-hcx-duplicate-opening');
@@ -1107,6 +1127,7 @@ export function createFloorMounter({
     scanNow,
     scanOpeningOnly,
     scheduleScan,
+    syncMode() { if (active && lastMode!==bridge.storyMode?.()) syncNames(); },
     applyTheme,
     syncQuickHide,
     syncModuleSwitches,

@@ -7,7 +7,7 @@
  * - 旧版 1.2.1 独立卡 / 手动绑定普通卡（writable === false）：自动保持优雅只读保护（「修士命卷」+「红尘名册」），
  *   绝不与旧卡双结算，同时完整继承 0.1.1 全部边界修复与回归保障。
  */
-const HCX_EXT_VERSION = '2.0.37';
+const HCX_EXT_VERSION = '2.0.38';
 const HCX_GITHUB_REPO = 'https://github.com/Flash2Livve/SillyTavern-HongChenXianLu';
 const HCX_REMOTE_MANIFEST = 'https://raw.githubusercontent.com/Flash2Livve/SillyTavern-HongChenXianLu/main/manifest.json';
 const HCX_REMOTE_COMMIT = 'https://api.github.com/repos/Flash2Livve/SillyTavern-HongChenXianLu/commits/main';
@@ -231,7 +231,7 @@ export class WenxianYudieUI {
             `<div class="hcx-brand">` +
               `<span class="hcx-seal-mini" aria-hidden="true">问仙</span>` +
               `<div class="hcx-title-wrap">` +
-                `<div class="hcx-title-line"><h2 class="hcx-title">问仙玉牒</h2><button type="button" class="hcx-ver-pill" data-hcx-act="check-update" title="点击检查最新版本并一键更新">v2.0.37</button></div>` +
+                `<div class="hcx-title-line"><h2 class="hcx-title">问仙玉牒</h2><button type="button" class="hcx-ver-pill" data-hcx-act="check-update" title="点击检查最新版本并一键更新">v2.0.38</button></div>` +
                 `<span class="hcx-sub">天字第壹号 · 红尘道侣命卷</span>` +
               `</div>` +
             `</div>` +

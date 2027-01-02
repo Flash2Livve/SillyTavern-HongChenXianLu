@@ -1097,3 +1097,19 @@ html.light .hs-break-btn {
  html[data-hcx-mode=inline] .m-card-hd{flex-wrap:wrap}
  html[data-hcx-mode=inline] .m-card-hd h2{margin:0}
 }
+
+/* 心魔已化 · 道心通透翡翠铭牌（双主题适配） */
+.dos-demon.is-resolved {
+  background: linear-gradient(135deg, rgba(16, 78, 68, 0.34), rgba(10, 42, 40, 0.42)) !important;
+  border-color: rgba(56, 222, 201, 0.45) !important;
+}
+.dos-demon.is-resolved b {
+  color: #5eead4 !important;
+}
+html.light .dos-demon.is-resolved {
+  background: linear-gradient(135deg, rgba(27, 120, 106, 0.12), rgba(240, 249, 246, 0.92)) !important;
+  border-color: rgba(27, 120, 106, 0.42) !important;
+}
+html.light .dos-demon.is-resolved b {
+  color: #136357 !important;
+}
